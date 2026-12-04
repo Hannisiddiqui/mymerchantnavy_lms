@@ -196,6 +196,20 @@ class UCC_Dispatcher
             'retry_count'       => $retry_count,
         ]);
 
+        // Record successful submission in deduplicator cache
+        if ($is_success && class_exists('UCC_Deduplicator')) {
+            $raw_phone = $payload['phone'] ?? ($payload['whatsapp'] ?? '');
+            $raw_email = $payload['email_from'] ?? ($payload['email'] ?? '');
+            $p_url     = $meta['page_url'] ?? ($payload['page_url'] ?? '');
+            UCC_Deduplicator::record_submission(
+                $p_url,
+                $raw_phone,
+                $raw_email,
+                $mapping->cf7_form_id ?? 0,
+                0
+            );
+        }
+
         return [
             'success'    => $is_success,
             'http_code'  => $http_code,
@@ -524,10 +538,31 @@ class UCC_Dispatcher
         $phone_clean    = preg_replace('/[^0-9+]/', '', (string) $phone_raw);
         $whatsapp_clean = preg_replace('/[^0-9+]/', '', (string) $whatsapp_raw);
 
+        // Extract page details from metadata or payload
+        $page_url   = ! empty($meta['page_url']) ? $meta['page_url'] : (! empty($payload['page_url']) ? $payload['page_url'] : '');
+        $page_title = ! empty($meta['page_title']) ? $meta['page_title'] : (! empty($payload['page_title']) ? $payload['page_title'] : '');
+
         // Build structured submission notes for description
+        $is_meta    = isset($payload['_channel']) && $payload['_channel'] === 'meta';
         $desc_lines = [];
-        $desc_lines[] = "=== CONTACT FORM 7 SUBMISSION ===";
-        $desc_lines[] = "Form: " . $form_title;
+
+        if ($is_meta) {
+            $desc_lines[] = "=== META LEAD ADS SUBMISSION ===";
+            if (! empty($payload['_meta_mode']) && $payload['_meta_mode'] === 'beta') {
+                $desc_lines[] = "Mode: BETA (review before going live)";
+            }
+            $desc_lines[] = "Meta Form: " . ($form_title ?: 'Meta Lead Ads');
+            $desc_lines[] = "Leadgen ID: " . ($payload['meta_leadgen_id'] ?? '—');
+            $desc_lines[] = "Form ID: " . ($payload['meta_form_id'] ?? '—');
+            $desc_lines[] = "Page ID: " . ($payload['meta_page_id'] ?? '—');
+            $desc_lines[] = "Campaign ID: " . ($payload['meta_campaign_id'] ?? '—');
+            $desc_lines[] = "Ad ID: " . ($payload['meta_ad_id'] ?? '—');
+            $desc_lines[] = "Meta Created: " . ($payload['meta_created_time'] ?? '—');
+        } else {
+            $desc_lines[] = "=== CONTACT FORM 7 SUBMISSION ===";
+            $desc_lines[] = "Form: " . $form_title;
+        }
+
         $desc_lines[] = "Source Label: " . $source_label;
         $desc_lines[] = "Submission ID: " . $idempotency_key;
         $desc_lines[] = "Timestamp: " . current_time('mysql');
@@ -537,6 +572,8 @@ class UCC_Dispatcher
         $desc_lines[] = "City: " . ($city ?: '—');
         $desc_lines[] = "Eligibility: " . ($eligibility ?: '—');
         $desc_lines[] = "Lead Source: " . $source;
+        $desc_lines[] = "Page Name: " . ($page_title ?: '—');
+        $desc_lines[] = "Page URL: " . ($page_url ?: '—');
         $desc_lines[] = "Whatsapp no: " . ($whatsapp_clean ?: '—');
         $desc_lines[] = "Phone No.: " . ($phone_clean ?: '—');
         $desc_lines[] = "Pcm%: " . ($pcm ?: '—');
@@ -544,7 +581,8 @@ class UCC_Dispatcher
         $desc_lines[] = "";
         $desc_lines[] = "=== ALL FORM FIELD VALUES ===";
         foreach ($payload as $k => $v) {
-            if ($k === '_model' || $k === '_id') continue;
+            if ($k === '_model' || $k === '_id' || $k === 'page_url' || $k === 'page_title') continue;
+            if (strpos((string) $k, '_') === 0 || strpos((string) $k, 'meta_') === 0) continue;
             if (is_array($v)) $v = implode(', ', $v);
             $desc_lines[] = ucfirst(str_replace(['-', '_'], ' ', $k)) . ': ' . $v;
         }
@@ -562,6 +600,8 @@ class UCC_Dispatcher
             'type'              => 'opportunity', // 'opportunity' ensures it appears immediately on the main Odoo CRM Pipeline kanban board
             'stage_id'          => 1,             // Places into the initial 'New' pipeline stage
             'user_id'           => (int) $uid,    // Assigns to the authenticated user so it shows in 'My Pipeline' filter
+            'x_status_id'       => 57,            // Defaults to Assigned Leads
+            'x_sub_status_id'   => 57,            // Defaults to Assigned Leads
             'city'              => $city,
             'x_WhatsApp'        => $whatsapp_clean,
             'x_form_source'     => $source,
@@ -570,16 +610,290 @@ class UCC_Dispatcher
             'x_pcm_percentage'  => $pcm,
             'x_course'          => $course,
             'x_submission_date' => $submission_date_val,
-            'x_status'          => 'new',
-            'x_sub_status'      => 'fresh',
-            'x_status_category_id' => 2,
+            'x_page_url'        => $page_url,
+            'x_page_title'      => $page_title,
             'description'       => $description,
         ];
         if (! empty($payload['created-date'])) {
             $lead_values['x_creation_date'] = (string) $payload['created-date'];
         }
 
-        // 4. Create Lead in crm.lead via object.execute_kw
+        // 4. Check for Existing Active Leads by Phone or Email (Deduplication & History Capture)
+        $existing_lead_to_update = null;
+        $search_domain = [
+            ['active', '=', true],
+        ];
+
+        if (! empty($phone_clean) && ! empty($email)) {
+            $search_domain = [
+                ['active', '=', true],
+                '|', '|',
+                ['phone', '=', $phone_clean],
+                ['x_WhatsApp', '=', $phone_clean],
+                ['email_from', '=', $email],
+            ];
+        } elseif (! empty($phone_clean)) {
+            $search_domain = [
+                ['active', '=', true],
+                '|',
+                ['phone', '=', $phone_clean],
+                ['x_WhatsApp', '=', $phone_clean],
+            ];
+        } elseif (! empty($email)) {
+            $search_domain = [
+                ['active', '=', true],
+                ['email_from', '=', $email],
+            ];
+        }
+
+        if (count($search_domain) > 1) {
+            $search_body = wp_json_encode([
+                'jsonrpc' => '2.0',
+                'method'  => 'call',
+                'params'  => [
+                    'service' => 'object',
+                    'method'  => 'execute_kw',
+                    'args'    => [
+                        $database,
+                        (int) $uid,
+                        $api_key,
+                        'crm.lead',
+                        'search_read',
+                        [$search_domain],
+                        [
+                            'fields' => [
+                                'id', 'name', 'phone', 'x_WhatsApp', 'email_from',
+                                'x_form_source', 'x_page_url', 'x_page_title',
+                                'x_repeat_submission_count', 'x_submission_history_html',
+                                'city', 'x_course', 'x_pcm_percentage', 'x_eligibility',
+                            ],
+                            'order'  => 'id desc',
+                            'limit'  => 5,
+                        ],
+                    ],
+                ],
+                'id'      => 3,
+            ]);
+
+            $search_res = wp_remote_post($endpoint, [
+                'timeout'   => $timeout,
+                'sslverify' => true,
+                'headers'   => [
+                    'Content-Type' => 'application/json',
+                    'Accept'       => 'application/json',
+                ],
+                'body'      => $search_body,
+            ]);
+
+            if (! is_wp_error($search_res)) {
+                $search_json = json_decode(wp_remote_retrieve_body($search_res), true);
+                $found_leads = ! empty($search_json['result']) && is_array($search_json['result']) ? $search_json['result'] : [];
+
+                // Deduplicate: If an active lead already exists with this phone or email, update it
+                // All repeat submissions from the same student are captured under this same lead in Inquiry History tab
+                if (! empty($found_leads)) {
+                    $existing_lead_to_update = $found_leads[0];
+                }
+            }
+        }
+
+        // 4b. If student already has an active lead in Odoo, append to Inquiry History instead of creating duplicate lead
+        if ($existing_lead_to_update) {
+            $lead_id  = (int) $existing_lead_to_update['id'];
+            $odoo_url = preg_replace('#/jsonrpc/?$#', '', $endpoint) . '/web#id=' . $lead_id . '&model=crm.lead&view_type=form';
+
+            $new_count    = ((int) ($existing_lead_to_update['x_repeat_submission_count'] ?? 0)) + 1;
+            $page_link = ! empty($page_url)
+                ? sprintf('<a href="%s" target="_blank" style="color:#0284c7;text-decoration:none;">%s ↗</a>', esc_url($page_url), esc_html($page_title ?: 'Website Page'))
+                : '—';
+            $course_badge = ! empty($course) && $course !== '—'
+                ? sprintf('<span style="background:#eff6ff;color:#1e40af;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;">%s</span>', esc_html($course))
+                : '—';
+
+            $new_row = sprintf(
+                '<tr style="border-bottom:1px solid #f1f5f9;">'
+                . '<td style="padding:7px 12px;font-weight:600;color:#0f172a;white-space:nowrap;">%s</td>'
+                . '<td style="padding:7px 12px;color:#334155;">%s</td>'
+                . '<td style="padding:7px 12px;">%s</td>'
+                . '<td style="padding:7px 12px;color:#475569;">%s</td>'
+                . '<td style="padding:7px 12px;">%s</td>'
+                . '</tr>',
+                esc_html($submission_date_val),
+                esc_html($form_title ?: $source_label),
+                $page_link,
+                esc_html($city ?: '—'),
+                $course_badge
+            );
+
+            $existing_history = ! empty($existing_lead_to_update['x_submission_history_html']) ? (string) $existing_lead_to_update['x_submission_history_html'] : '';
+            if (strpos($existing_history, '<tbody>') !== false) {
+                // Prepend new row right at the top of <tbody>
+                $updated_history = str_replace('<tbody>', '<tbody>' . $new_row, $existing_history);
+            } else {
+                // First repeat inquiry: preserve initial submission as the bottom row
+                $initial_row = '';
+                if (! empty($existing_lead_to_update['x_form_source']) || ! empty($existing_lead_to_update['x_page_url'])) {
+                    $initial_link = ! empty($existing_lead_to_update['x_page_url'])
+                        ? sprintf('<a href="%s" target="_blank" style="color:#0284c7;text-decoration:none;">%s ↗</a>', esc_url($existing_lead_to_update['x_page_url']), esc_html($existing_lead_to_update['x_page_title'] ?: 'Website Page'))
+                        : '—';
+                    $initial_course = ! empty($existing_lead_to_update['x_course']) && $existing_lead_to_update['x_course'] !== '—'
+                        ? sprintf('<span style="background:#eff6ff;color:#1e40af;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;">%s</span>', esc_html($existing_lead_to_update['x_course']))
+                        : '—';
+                    $initial_row = sprintf(
+                        '<tr style="border-bottom:1px solid #f1f5f9;background:#fcfcfc;">'
+                        . '<td style="padding:7px 12px;font-weight:600;color:#64748b;white-space:nowrap;">%s <span style="font-size:10px;background:#e2e8f0;color:#475569;padding:1px 5px;border-radius:3px;margin-left:4px;">INITIAL</span></td>'
+                        . '<td style="padding:7px 12px;color:#334155;">%s</td>'
+                        . '<td style="padding:7px 12px;">%s</td>'
+                        . '<td style="padding:7px 12px;color:#475569;">%s</td>'
+                        . '<td style="padding:7px 12px;">%s</td>'
+                        . '</tr>',
+                        esc_html($existing_lead_to_update['create_date'] ?: 'Initial Submission'),
+                        esc_html($existing_lead_to_update['x_form_source'] ?: 'Contact Form 7'),
+                        $initial_link,
+                        esc_html($existing_lead_to_update['city'] ?: '—'),
+                        $initial_course
+                    );
+                }
+
+                $updated_history = sprintf(
+                    '<div style="border:1px solid #e2e8f0;border-radius:6px;overflow:hidden;background:#fff;margin-top:4px;">'
+                    . '<table style="width:100%%;border-collapse:collapse;font-size:13px;text-align:left;">'
+                    . '<thead><tr style="background:#f8fafc;color:#475569;font-size:11px;text-transform:uppercase;letter-spacing:0.5px;border-bottom:1px solid #e2e8f0;">'
+                    . '<th style="padding:8px 12px;font-weight:600;">Submission Date</th>'
+                    . '<th style="padding:8px 12px;font-weight:600;">Form Source</th>'
+                    . '<th style="padding:8px 12px;font-weight:600;">Page Link</th>'
+                    . '<th style="padding:8px 12px;font-weight:600;">City</th>'
+                    . '<th style="padding:8px 12px;font-weight:600;">Course</th>'
+                    . '</tr></thead>'
+                    . '<tbody>%s%s</tbody>'
+                    . '</table></div>',
+                    $new_row,
+                    $initial_row
+                );
+            }
+
+            $update_vals = [
+                'x_submission_history_html' => $updated_history,
+                'x_repeat_submission_count' => $new_count,
+                'x_submission_date'         => $submission_date_val,
+            ];
+
+            // Fill in missing details if not present in primary record
+            if (empty($existing_lead_to_update['city']) && ! empty($city)) {
+                $update_vals['city'] = $city;
+            }
+            if (empty($existing_lead_to_update['x_course']) && ! empty($course)) {
+                $update_vals['x_course'] = $course;
+            }
+            if (empty($existing_lead_to_update['x_pcm_percentage']) && ! empty($pcm)) {
+                $update_vals['x_pcm_percentage'] = $pcm;
+            }
+            if (empty($existing_lead_to_update['x_eligibility']) && ! empty($eligibility)) {
+                $update_vals['x_eligibility'] = $eligibility;
+                $update_vals['x_Lead_Qualified'] = $eligibility;
+            }
+            if (empty($existing_lead_to_update['x_page_url']) && ! empty($page_url)) {
+                $update_vals['x_page_url'] = $page_url;
+            }
+            if (empty($existing_lead_to_update['x_page_title']) && ! empty($page_title)) {
+                $update_vals['x_page_title'] = $page_title;
+            }
+
+            // Write updates to crm.lead
+            $write_body = wp_json_encode([
+                'jsonrpc' => '2.0',
+                'method'  => 'call',
+                'params'  => [
+                    'service' => 'object',
+                    'method'  => 'execute_kw',
+                    'args'    => [
+                        $database,
+                        (int) $uid,
+                        $api_key,
+                        'crm.lead',
+                        'write',
+                        [[$lead_id], $update_vals],
+                    ],
+                ],
+                'id'      => 4,
+            ]);
+
+            wp_remote_post($endpoint, [
+                'timeout'   => $timeout,
+                'sslverify' => true,
+                'headers'   => [
+                    'Content-Type' => 'application/json',
+                    'Accept'       => 'application/json',
+                ],
+                'body'      => $write_body,
+            ]);
+
+            // Post chatter note
+            $chatter_body = sprintf(
+                '<p><strong>🔄 Repeat Form Inquiry Received</strong></p>'
+                . '<p>Student submitted the same form (<em>%s</em>) again on %s.</p>'
+                . '<p><strong>Page:</strong> <a href="%s" target="_blank">%s</a></p>'
+                . '<p>Repeat inquiry details have been saved to <strong>Repeat Inquiry History</strong>.</p>',
+                esc_html($form_title ?: $source_label),
+                esc_html($submission_date_val),
+                esc_url($page_url ?: '#'),
+                esc_html($page_title ?: ($page_url ?: 'Website Form'))
+            );
+
+            $note_body = wp_json_encode([
+                'jsonrpc' => '2.0',
+                'method'  => 'call',
+                'params'  => [
+                    'service' => 'object',
+                    'method'  => 'execute_kw',
+                    'args'    => [
+                        $database,
+                        (int) $uid,
+                        $api_key,
+                        'crm.lead',
+                        'message_post',
+                        [[$lead_id]],
+                        [
+                            'body'          => $chatter_body,
+                            'message_type'  => 'comment',
+                            'subtype_xmlid' => 'mail.mt_note',
+                        ],
+                    ],
+                ],
+                'id'      => 5,
+            ]);
+
+            wp_remote_post($endpoint, [
+                'timeout'   => $timeout,
+                'sslverify' => true,
+                'headers'   => [
+                    'Content-Type' => 'application/json',
+                    'Accept'       => 'application/json',
+                ],
+                'body'      => $note_body,
+            ]);
+
+            $latency = (int) round((microtime(true) - $start_time) * 1000);
+            $success_payload = [
+                'success'      => true,
+                'status'       => 'recorded_in_history',
+                'lead_id'      => $lead_id,
+                'contact_name' => $contact_name,
+                'email'        => $email,
+                'phone'        => $phone_clean,
+                'page_title'   => $page_title,
+                'page_url'     => $page_url,
+                'source'       => $source_label,
+                'message'      => "Repeat inquiry successfully appended to Lead #{$lead_id} history (same form). No duplicate lead card created in pipeline.",
+                'odoo_url'     => $odoo_url,
+            ];
+            $body_str = wp_json_encode($success_payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+
+            self::log_odoo_result($idempotency_key, $mapping, $meta, $connection, $endpoint, 200, 'success', $latency, $payload, $body_str, '', $retry_count);
+            return ['success' => true, 'http_code' => 200, 'body' => $body_str, 'error' => '', 'latency_ms' => $latency];
+        }
+
+        // 5. Create Brand New Lead in crm.lead (For new candidates OR different form inquiries)
         $create_body = wp_json_encode([
             'jsonrpc' => '2.0',
             'method'  => 'call',
@@ -620,6 +934,18 @@ class UCC_Dispatcher
         if (! empty($create_json['result'])) {
             $lead_id = (int) $create_json['result'];
             $odoo_url = preg_replace('#/jsonrpc/?$#', '', $endpoint) . '/web#id=' . $lead_id . '&model=crm.lead&view_type=form';
+
+            // Record submission in deduplicator to prevent repeated leads on this page
+            if (class_exists('UCC_Deduplicator')) {
+                UCC_Deduplicator::record_submission(
+                    $page_url,
+                    $phone_clean,
+                    $email,
+                    $mapping->cf7_form_id ?? 0,
+                    $lead_id
+                );
+            }
+
             $success_payload = [
                 'success'      => true,
                 'status'       => 'success',
@@ -627,6 +953,8 @@ class UCC_Dispatcher
                 'contact_name' => $contact_name,
                 'email'        => $email,
                 'phone'        => $phone_clean,
+                'page_title'   => $page_title,
+                'page_url'     => $page_url,
                 'source'       => $source_label,
                 'message'      => "Lead #{$lead_id} successfully created in Odoo CRM Pipeline!",
                 'odoo_url'     => $odoo_url,

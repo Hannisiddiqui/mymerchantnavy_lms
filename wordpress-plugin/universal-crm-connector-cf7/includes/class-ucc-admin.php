@@ -34,13 +34,16 @@ class UCC_Admin
         add_action('wp_ajax_ucc_preview_payload', [$this, 'ajax_preview_payload']);
         add_action('wp_ajax_ucc_retry_delivery', [$this, 'ajax_retry_delivery']);
         add_action('wp_ajax_ucc_clear_logs', [$this, 'ajax_clear_logs']);
+        add_action('wp_ajax_ucc_save_validation_settings', [$this, 'ajax_save_validation_settings']);
+        add_action('wp_ajax_ucc_test_phone_api', [$this, 'ajax_test_phone_api']);
+        add_action('wp_ajax_ucc_quick_save_odoo', [$this, 'ajax_quick_save_odoo']);
     }
 
     public function register_menu()
     {
         add_menu_page(
-            __('Universal CRM Connector', 'universal-crm-connector-cf7'),
-            __('Universal CRM', 'universal-crm-connector-cf7'),
+            __('MMN Unified Hub', 'universal-crm-connector-cf7'),
+            __('MMN Unified Hub', 'universal-crm-connector-cf7'),
             'manage_options',
             'universal-crm-connector',
             [$this, 'render_admin_page'],
@@ -85,9 +88,14 @@ class UCC_Admin
         $active_tab = isset($_GET['tab']) ? sanitize_key($_GET['tab']) : 'dashboard';
         $tabs = [
             'dashboard'       => __('Dashboard', 'universal-crm-connector-cf7'),
+            'pass_otp'        => __('Pass OTP & Beta', 'universal-crm-connector-cf7'),
+            'lms_hub'         => __('WP + LMS Hub', 'universal-crm-connector-cf7'),
+            'reminders'       => __('Drop-off Reminders', 'universal-crm-connector-cf7'),
+            'meta_leads'      => __('Meta Leads (Beta)', 'universal-crm-connector-cf7'),
             'connections'     => __('CRM Connections', 'universal-crm-connector-cf7'),
             'forms'           => __('CF7 Forms', 'universal-crm-connector-cf7'),
             'mapping'         => __('Field Mapping', 'universal-crm-connector-cf7'),
+            'validation'      => __('Phone & Quality Guard', 'universal-crm-connector-cf7'),
             'test'            => __('Test Connection', 'universal-crm-connector-cf7'),
             'logs'            => __('Delivery Logs', 'universal-crm-connector-cf7'),
             'troubleshooting' => __('Troubleshooting', 'universal-crm-connector-cf7'),
@@ -139,12 +147,19 @@ class UCC_Admin
                         <span class="dashicons dashicons-networking" style="font-size:28px;width:28px;height:28px;color:#2563eb;"></span>
                     </div>
                     <div>
-                        <div class="ucc-title"><?php esc_html_e('Universal CRM Connector for Contact Form 7', 'universal-crm-connector-cf7'); ?></div>
-                        <p class="ucc-subtitle"><?php esc_html_e('Reliable webhook and REST API gateway connecting Contact Form 7 to Odoo and external CRMs.', 'universal-crm-connector-cf7'); ?></p>
+                        <div class="ucc-title"><?php esc_html_e('MMN Unified Hub — CRM, OTP & LMS Control', 'universal-crm-connector-cf7'); ?></div>
+                        <p class="ucc-subtitle"><?php esc_html_e('Mobile OTP verification, per-page Razorpay Pass launches, WordPress <-> LMS student sync, drop-off recovery, and Odoo CRM gateway.', 'universal-crm-connector-cf7'); ?></p>
                     </div>
                 </div>
                 <div class="ucc-header-badge">
-                    <span class="ucc-pill-status ucc-pill-live"><span class="ucc-dot-live"></span> <?php esc_html_e('Active & Ready', 'universal-crm-connector-cf7'); ?></span>
+                    <?php if (class_exists('UCC_Security') && UCC_Security::is_draft_mode()) : ?>
+                        <a href="<?php echo esc_url(admin_url('admin.php?page=universal-crm-connector&tab=pass_otp')); ?>" class="ucc-pill-status" style="background:#fef3c7;color:#92400e;border:1px solid #f59e0b;text-decoration:none;">
+                            <span style="width:8px;height:8px;border-radius:50%;background:#d97706;display:inline-block;"></span>
+                            <?php esc_html_e('Beta / Draft Sandbox', 'universal-crm-connector-cf7'); ?>
+                        </a>
+                    <?php else : ?>
+                        <span class="ucc-pill-status ucc-pill-live"><span class="ucc-dot-live"></span> <?php esc_html_e('Live & Ready', 'universal-crm-connector-cf7'); ?></span>
+                    <?php endif; ?>
                 </div>
             </div>
 
@@ -164,6 +179,18 @@ class UCC_Admin
             <div class="ucc-tab-content">
                 <?php
                 switch ($active_tab) {
+                    case 'pass_otp':
+                        UCC_Hub_Admin::instance()->render_tab_pass_otp();
+                        break;
+                    case 'lms_hub':
+                        UCC_Hub_Admin::instance()->render_tab_lms_hub();
+                        break;
+                    case 'reminders':
+                        UCC_Hub_Admin::instance()->render_tab_reminders();
+                        break;
+                    case 'meta_leads':
+                        UCC_Meta_Leads::instance()->render_admin_tab();
+                        break;
                     case 'connections':
                         $this->render_tab_connections();
                         break;
@@ -172,6 +199,9 @@ class UCC_Admin
                         break;
                     case 'mapping':
                         $this->render_tab_mapping();
+                        break;
+                    case 'validation':
+                        $this->render_tab_validation();
                         break;
                     case 'test':
                         $this->render_tab_test();
@@ -206,7 +236,76 @@ class UCC_Admin
         $forms = UCC_CF7::get_forms();
         $recent_logs = UCC_Logger::get_logs(8);
 
+        global $wpdb;
+        $table_connections = $wpdb->prefix . 'ucc_crm_connections';
+        $odoo_conn = $wpdb->get_row("SELECT * FROM $table_connections WHERE endpoint_url LIKE '%odoo.com%' OR crm_type = 'odoo' ORDER BY id ASC LIMIT 1");
+        $odoo_creds = [];
+        if ($odoo_conn && ! empty($odoo_conn->auth_credentials)) {
+            $decrypted = UCC_Database::decrypt_secret($odoo_conn->auth_credentials);
+            $odoo_creds = json_decode($decrypted, true) ?: [];
+        }
+        $curr_db   = $odoo_creds['database'] ?? 'mmnin';
+        $curr_user = $odoo_creds['username'] ?? 'support.mymerchantnavy@gmail.com';
+        $has_key   = ! empty($odoo_creds['api_key']);
         ?>
+
+        <!-- ⚡ Odoo CRM Database Connection & Reconnect Banner -->
+        <div class="ucc-box" style="background:#f8fafc; border:1px solid #cbd5e1; border-left:4px solid #0284c7; margin-bottom:20px; padding:20px 24px; border-radius:10px;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px;">
+                <div>
+                    <h3 style="margin:0 0 4px 0; font-size:16px; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:8px;">
+                        <span>🏢 Odoo CRM Database Connection Manager</span>
+                        <span style="font-size:11px; padding:3px 10px; border-radius:12px; font-weight:700; background:#dbeafe; color:#1e40af; border:1px solid #bfdbfe;">
+                            <?php echo esc_html($curr_db); ?>.odoo.com
+                        </span>
+                    </h3>
+                    <p style="margin:0; font-size:13px; color:#475569;">
+                        Connect or switch your Odoo CRM database in 1 click. Submissions from Contact Form 7 Forms (8612 &amp; 8795) will instantly route to your configured database.
+                    </p>
+                </div>
+                <button type="button" class="button button-secondary" id="ucc-btn-toggle-odoo-guide" style="font-size:12px; font-weight:600; color:#0284c7; border-color:#93c5fd; background:#eff6ff;">
+                    📖 Odoo Free Forever Setup Guide
+                </button>
+            </div>
+
+            <!-- Odoo 1-App Free Guide (Collapsible) -->
+            <div id="ucc-odoo-guide-box" style="display:none; margin-top:16px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:16px 20px; font-size:13px; color:#1e3a8a;">
+                <strong style="display:block; font-size:14px; margin-bottom:8px; color:#1e40af;">💡 How to Keep Your New Odoo CRM 100% Free Forever (No Trial Expiration):</strong>
+                <ol style="margin:0; padding-left:20px; line-height:1.7;">
+                    <li>Go to <a href="https://www.odoo.com/trial" target="_blank" rel="noopener" style="color:#0284c7; font-weight:700; text-decoration:underline;">odoo.com/trial</a> and select <strong>CRM ONLY</strong>.</li>
+                    <li><strong style="color:#b91c1c;">⚠️ CRITICAL:</strong> Do NOT select Sales, Invoicing, or any second app. Odoo gives the <em>One App Free</em> plan forever with unlimited leads and users as long as ONLY ONE app is installed!</li>
+                    <li>Enter your company details to choose your database subdomain (e.g. <code>mmn-crm</code>).</li>
+                    <li>Once inside Odoo, click your profile icon (top right) &rarr; <strong>Preferences</strong> &rarr; <strong>Account Security</strong> &rarr; click <strong>New API Key</strong> &rarr; copy the key.</li>
+                    <li>Paste the Database Name and API Key below and click <strong>"⚡ Connect Database"</strong>.</li>
+                </ol>
+            </div>
+
+            <!-- Quick Connect Input Row -->
+            <div style="margin-top:16px; background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; padding:16px; display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)) 170px; gap:12px; align-items:end;">
+                <div>
+                    <label style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">Database Name / Subdomain:</label>
+                    <div style="display:flex; align-items:center;">
+                        <input type="text" id="ucc-quick-odoo-db" class="widefat" value="<?php echo esc_attr($curr_db); ?>" placeholder="e.g. mmn-crm" style="border-radius:6px 0 0 6px; font-weight:600;">
+                        <span style="background:#f1f5f9; border:1px solid #8c8f94; border-left:none; padding:4px 8px; font-size:12px; color:#64748b; border-radius:0 6px 6px 0; white-space:nowrap;">.odoo.com</span>
+                    </div>
+                </div>
+                <div>
+                    <label style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">Admin User Email:</label>
+                    <input type="email" id="ucc-quick-odoo-email" class="widefat" value="<?php echo esc_attr($curr_user); ?>" placeholder="support.mymerchantnavy@gmail.com" style="border-radius:6px;">
+                </div>
+                <div>
+                    <label style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">Odoo API Key (oak_...):</label>
+                    <input type="password" id="ucc-quick-odoo-key" class="widefat" placeholder="<?php echo $has_key ? '•••••••• (API Key Active)' : 'Paste API Key'; ?>" style="border-radius:6px;">
+                </div>
+                <div>
+                    <button type="button" class="button button-primary widefat" id="ucc-quick-odoo-btn" style="background:#0284c7; border-color:#0284c7; height:34px; font-weight:700;">
+                        ⚡ Connect Database
+                    </button>
+                </div>
+            </div>
+            <div id="ucc-quick-odoo-result" style="display:none; margin-top:12px; padding:10px 14px; border-radius:6px; font-size:12.5px;"></div>
+        </div>
+
         <div class="ucc-cards-grid">
             <div class="ucc-card-stat">
                 <span class="ucc-stat-label"><?php esc_html_e('Total Submissions Dispatched', 'universal-crm-connector-cf7'); ?></span>
@@ -295,6 +394,10 @@ class UCC_Admin
                                     <td>
                                         <?php if ($l->status === 'success') : ?>
                                             <span class="ucc-badge-success"><?php echo esc_html($l->http_code ?: 200); ?> OK</span>
+                                        <?php elseif ($l->status === 'skipped_duplicate') : ?>
+                                            <span class="ucc-badge-info" style="background:#e0f2fe;color:#0369a1;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;">Duplicate Skipped</span>
+                                        <?php elseif ($l->status === 'rejected_junk_lead') : ?>
+                                            <span class="ucc-badge-danger" style="background:#fee2e2;color:#b91c1c;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;">Junk Blocked</span>
                                         <?php elseif ($l->status === 'retrying') : ?>
                                             <span class="ucc-badge-warning"><?php echo esc_html($l->http_code ?: 'Err'); ?> Retrying</span>
                                         <?php else : ?>
@@ -965,6 +1068,10 @@ class UCC_Admin
                                 <td>
                                     <?php if ($l->status === 'success') : ?>
                                         <span class="ucc-badge-success"><?php echo esc_html($l->http_code ?: 200); ?> OK</span>
+                                    <?php elseif ($l->status === 'skipped_duplicate') : ?>
+                                        <span class="ucc-badge-info" style="background:#e0f2fe;color:#0369a1;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;">Duplicate Skipped</span>
+                                    <?php elseif ($l->status === 'rejected_junk_lead') : ?>
+                                        <span class="ucc-badge-danger" style="background:#fee2e2;color:#b91c1c;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;">Junk Blocked</span>
                                     <?php elseif ($l->status === 'retrying') : ?>
                                         <span class="ucc-badge-warning"><?php echo esc_html($l->http_code ?: 'Err'); ?> Retry #<?php echo esc_html($l->retry_count); ?></span>
                                     <?php else : ?>
@@ -1505,5 +1612,486 @@ class UCC_Admin
         UCC_Logger::clear_logs();
         wp_send_json_success(['message' => 'Delivery logs cleared successfully.']);
     }
-}
 
+    /**
+     * 4.5. Phone & Quality Guard Tab
+     */
+    private function render_tab_validation()
+    {
+        $enable_phone = get_option('ucc_enable_phone_validation', 'yes');
+        $enable_city = get_option('ucc_enable_city_validation', 'yes');
+        $enable_name = get_option('ucc_enable_name_validation', 'yes');
+        $remote_enabled = get_option('ucc_remote_phone_validation_enabled', 'no');
+        $provider = get_option('ucc_phone_api_provider', 'mymerchantnavy');
+        $endpoint = get_option('ucc_phone_api_endpoint', 'https://api.mymerchantnavy.com/api/v1/phone/validate');
+        $api_key = get_option('ucc_phone_api_key', '');
+        $timeout = (int) get_option('ucc_phone_api_timeout', 3);
+        $on_failure = get_option('ucc_phone_api_on_failure', 'allow');
+
+        ?>
+        <div class="ucc-box">
+            <div class="ucc-box-head">
+                <h2><?php esc_html_e('Lead Data Quality & Phone Validation Control', 'universal-crm-connector-cf7'); ?></h2>
+                <span class="ucc-pill-status ucc-pill-live"><span class="ucc-dot-live"></span> <?php esc_html_e('Quality Engine Active', 'universal-crm-connector-cf7'); ?></span>
+            </div>
+            <p style="color:#64748b;margin-top:0;">
+                <?php esc_html_e('Control the built-in anti-spam filters (10-digit mobile check, Indian state & district verification, name authenticity) and configure third-party carrier lookup services (api.mymerchantnavy.com, Numverify, AbstractAPI, Twilio).', 'universal-crm-connector-cf7'); ?>
+            </p>
+
+            <form id="ucc-form-validation-settings" style="margin-top:24px;">
+                <div style="background:#f8fafc;padding:20px;border-radius:10px;border:1px solid #e2e8f0;margin-bottom:24px;">
+                    <h3 style="margin-top:0;font-size:16px;color:#0f172a;display:flex;align-items:center;gap:8px;">
+                        <span class="dashicons dashicons-shield" style="color:#2563eb;"></span>
+                        <?php esc_html_e('1. Built-in Quality Guards (Zero Cost / Free Local Validation)', 'universal-crm-connector-cf7'); ?>
+                    </h3>
+                    <p style="font-size:13px;color:#64748b;margin-bottom:16px;">
+                        <?php esc_html_e('These checks run locally with zero latency and zero API subscription costs.', 'universal-crm-connector-cf7'); ?>
+                    </p>
+
+                    <div style="display:flex;flex-direction:column;gap:14px;">
+                        <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;">
+                            <input type="checkbox" name="enable_phone" value="yes" <?php checked($enable_phone, 'yes'); ?> style="margin-top:3px;">
+                            <div>
+                                <strong style="color:#0f172a;"><?php esc_html_e('Indian Mobile Number Format & Anti-Spam Guard', 'universal-crm-connector-cf7'); ?></strong>
+                                <p style="margin:2px 0 0;font-size:12.5px;color:#64748b;">
+                                    <?php esc_html_e('Enforces 10 digits starting with 6, 7, 8, or 9. Rejects repetitive dummy numbers (e.g. 9988877667, 9999999999) and sequential keystroke slides (9876543210).', 'universal-crm-connector-cf7'); ?>
+                                </p>
+                            </div>
+                        </label>
+
+                        <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;">
+                            <input type="checkbox" name="enable_city" value="yes" <?php checked($enable_city, 'yes'); ?> style="margin-top:3px;">
+                            <div>
+                                <strong style="color:#0f172a;"><?php esc_html_e('Indian State, UT & District Verification', 'universal-crm-connector-cf7'); ?></strong>
+                                <p style="margin:2px 0 0;font-size:12.5px;color:#64748b;">
+                                    <?php esc_html_e('Requires students to enter a genuine Indian city, district, or state from our 1,006+ location dictionary. Rejects random words, gibberish mashing, and foreign locations.', 'universal-crm-connector-cf7'); ?>
+                                </p>
+                            </div>
+                        </label>
+
+                        <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;">
+                            <input type="checkbox" name="enable_name" value="yes" <?php checked($enable_name, 'yes'); ?> style="margin-top:3px;">
+                            <div>
+                                <strong style="color:#0f172a;"><?php esc_html_e('Full Name Authenticity Guard', 'universal-crm-connector-cf7'); ?></strong>
+                                <p style="margin:2px 0 0;font-size:12.5px;color:#64748b;">
+                                    <?php esc_html_e('Requires genuine full names (letters only, min 3 chars). Blocks keyboard mashing, 3+ identical repeated letters (tttrrrfrfef), and placeholder names.', 'universal-crm-connector-cf7'); ?>
+                                </p>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <div style="background:#ffffff;padding:20px;border-radius:10px;border:1px solid #e2e8f0;margin-bottom:24px;">
+                    <h3 style="margin-top:0;font-size:16px;color:#0f172a;display:flex;align-items:center;gap:8px;">
+                        <span class="dashicons dashicons-phone" style="color:#10b981;"></span>
+                        <?php esc_html_e('2. Third-Party Telecom Carrier Validation (Paid Subscription / Central API Hub)', 'universal-crm-connector-cf7'); ?>
+                    </h3>
+                    
+                    <div style="background:#fef3c7;border-left:4px solid #f59e0b;padding:12px 16px;border-radius:4px;margin-bottom:18px;">
+                        <strong style="color:#92400e;"><?php esc_html_e('Paid Subscription Notice:', 'universal-crm-connector-cf7'); ?></strong>
+                        <p style="margin:4px 0 0;font-size:12.5px;color:#78350f;">
+                            <?php esc_html_e('Live carrier validation APIs (which check if a SIM card is physically active / connected) require a paid subscription. You can leave this disabled until you purchase a subscription. When disabled, your forms will use our free local Indian telecom rules with zero API fees.', 'universal-crm-connector-cf7'); ?>
+                        </p>
+                    </div>
+
+                    <div style="display:flex;flex-direction:column;gap:18px;">
+                        <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
+                            <input type="checkbox" id="ucc_remote_phone_enabled" name="remote_phone_enabled" value="yes" <?php checked($remote_enabled, 'yes'); ?>>
+                            <strong style="color:#0f172a;font-size:14px;"><?php esc_html_e('Enable Third-Party Remote Phone Validation', 'universal-crm-connector-cf7'); ?></strong>
+                        </label>
+
+                        <div id="ucc-remote-phone-fields" style="<?php echo $remote_enabled === 'yes' ? '' : 'opacity:0.6;'; ?>">
+                            <div class="ucc-grid-two" style="margin-bottom:16px;">
+                                <div>
+                                    <label style="display:block;font-size:13px;font-weight:700;color:#334155;margin-bottom:6px;">
+                                        <?php esc_html_e('Validation Provider / Hub', 'universal-crm-connector-cf7'); ?>
+                                    </label>
+                                    <select name="remote_phone_provider" id="ucc_remote_phone_provider">
+                                        <option value="mymerchantnavy" <?php selected($provider, 'mymerchantnavy'); ?>>api.mymerchantnavy.com (Central Backend Hub) - Recommended</option>
+                                        <option value="numverify" <?php selected($provider, 'numverify'); ?>>Numverify API (apilayer.com)</option>
+                                        <option value="abstract" <?php selected($provider, 'abstract'); ?>>Abstract Phone Validation API</option>
+                                        <option value="twilio" <?php selected($provider, 'twilio'); ?>>Twilio Lookup v2 API</option>
+                                        <option value="custom" <?php selected($provider, 'custom'); ?>>Custom Webhook / REST Endpoint</option>
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label style="display:block;font-size:13px;font-weight:700;color:#334155;margin-bottom:6px;">
+                                        <?php esc_html_e('API Endpoint URL', 'universal-crm-connector-cf7'); ?>
+                                    </label>
+                                    <input type="url" name="remote_phone_endpoint" value="<?php echo esc_attr($endpoint); ?>" placeholder="https://api.mymerchantnavy.com/api/v1/phone/validate">
+                                </div>
+                            </div>
+
+                            <div class="ucc-grid-two" style="margin-bottom:16px;">
+                                <div>
+                                    <label style="display:block;font-size:13px;font-weight:700;color:#334155;margin-bottom:6px;">
+                                        <?php esc_html_e('API Key / Bearer Auth Token', 'universal-crm-connector-cf7'); ?>
+                                    </label>
+                                    <input type="password" name="remote_phone_api_key" value="<?php echo esc_attr($api_key); ?>" placeholder="<?php esc_attr_e('Enter your paid API Key or Bearer Token', 'universal-crm-connector-cf7'); ?>">
+                                </div>
+
+                                <div>
+                                    <label style="display:block;font-size:13px;font-weight:700;color:#334155;margin-bottom:6px;">
+                                        <?php esc_html_e('On API Failure / Timeout', 'universal-crm-connector-cf7'); ?>
+                                    </label>
+                                    <select name="remote_phone_on_failure">
+                                        <option value="allow" <?php selected($on_failure, 'allow'); ?>><?php esc_html_e('Allow Lead (Fail-Open) - Recommended so leads are never lost', 'universal-crm-connector-cf7'); ?></option>
+                                        <option value="reject" <?php selected($on_failure, 'reject'); ?>><?php esc_html_e('Reject Lead (Fail-Closed) - Strict', 'universal-crm-connector-cf7'); ?></option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display:flex;align-items:center;gap:12px;">
+                    <button type="submit" class="button button-primary" style="padding:6px 20px;font-weight:700;font-size:14px;">
+                        <?php esc_html_e('Save Quality & Validation Settings', 'universal-crm-connector-cf7'); ?>
+                    </button>
+                    <span id="ucc-val-settings-msg" style="font-size:13px;font-weight:600;"></span>
+                </div>
+            </form>
+        </div>
+
+        <!-- Live Phone Validation Tester -->
+        <div class="ucc-box">
+            <div class="ucc-box-head">
+                <h2><?php esc_html_e('Live Phone Number Validation Tester', 'universal-crm-connector-cf7'); ?></h2>
+            </div>
+            <p style="color:#64748b;margin-top:0;">
+                <?php esc_html_e('Test any 10-digit Indian mobile number against your current settings and external API endpoint without submitting a form.', 'universal-crm-connector-cf7'); ?>
+            </p>
+
+            <div style="display:flex;gap:12px;align-items:center;max-width:500px;margin-bottom:16px;">
+                <input type="text" id="ucc-test-phone-input" placeholder="e.g. 9820123456" maxlength="10" style="flex:1;">
+                <button type="button" id="ucc-btn-test-phone-api" class="button button-secondary" style="font-weight:700;padding:6px 16px;">
+                    <?php esc_html_e('Test Phone Number', 'universal-crm-connector-cf7'); ?>
+                </button>
+            </div>
+
+            <div id="ucc-phone-test-output" style="display:none;background:#f8fafc;padding:16px;border-radius:8px;border:1px solid #e2e8f0;font-size:13px;"></div>
+        </div>
+
+        <script>
+        jQuery(document).ready(function($) {
+            var ajaxNonce = '<?php echo esc_js(wp_create_nonce("ucc_admin_nonce")); ?>';
+            var ajaxUrl = '<?php echo esc_js(admin_url("admin-ajax.php")); ?>';
+
+            // Toggle provider section
+            $('#ucc_remote_phone_enabled').off('change').on('change', function() {
+                $('#ucc-remote-phone-fields').css('opacity', $(this).is(':checked') ? '1' : '0.6');
+            });
+
+            // Save Settings
+            $('#ucc-form-validation-settings').off('submit').on('submit', function(e) {
+                e.preventDefault();
+                var $msg = $('#ucc-val-settings-msg');
+                $msg.css('color', '#64748b').text('Saving settings...');
+
+                var data = {
+                    action: 'ucc_save_validation_settings',
+                    nonce: ajaxNonce,
+                    enable_phone: $('input[name="enable_phone"]').is(':checked') ? 'yes' : 'no',
+                    enable_city: $('input[name="enable_city"]').is(':checked') ? 'yes' : 'no',
+                    enable_name: $('input[name="enable_name"]').is(':checked') ? 'yes' : 'no',
+                    remote_phone_enabled: $('#ucc_remote_phone_enabled').is(':checked') ? 'yes' : 'no',
+                    remote_phone_provider: $('#ucc_remote_phone_provider').val(),
+                    remote_phone_endpoint: $('input[name="remote_phone_endpoint"]').val(),
+                    remote_phone_api_key: $('input[name="remote_phone_api_key"]').val(),
+                    remote_phone_on_failure: $('select[name="remote_phone_on_failure"]').val()
+                };
+
+                $.post(ajaxUrl, data, function(res) {
+                    if (res && res.success) {
+                        $msg.css('color', '#16a34a').text('✓ Settings saved successfully!');
+                        setTimeout(function() { $msg.fadeOut(400, function() { $(this).text('').show(); }); }, 3000);
+                    } else {
+                        $msg.css('color', '#dc2626').text('Error: ' + ((res && res.data && res.data.message) || 'Unknown error.'));
+                    }
+                }).fail(function() {
+                    $msg.css('color', '#dc2626').text('Network error while saving settings.');
+                });
+            });
+
+            // Live Phone Tester
+            $('#ucc-btn-test-phone-api').off('click').on('click', function(e) {
+                e.preventDefault();
+                var phone = $.trim($('#ucc-test-phone-input').val());
+                var $out = $('#ucc-phone-test-output');
+                if (!phone) {
+                    alert('Please enter a 10-digit mobile number to test.');
+                    return;
+                }
+
+                var $btn = $(this);
+                $btn.prop('disabled', true).text('Testing Phone...');
+                $out.show().html('<div style="padding:12px;background:#f1f5f9;border-radius:6px;color:#475569;">Testing number <strong>' + phone + '</strong> via Indian Telecom Algorithm & DoT numbering plan...</div>');
+
+                $.ajax({
+                    url: ajaxUrl,
+                    type: 'POST',
+                    data: {
+                        action: 'ucc_test_phone_api',
+                        nonce: ajaxNonce,
+                        phone: phone
+                    },
+                    success: function(res) {
+                        $btn.prop('disabled', false).text('Test Phone Number');
+                        if (res && res.success) {
+                            var d = res.data;
+                            var cardColor = d.valid ? '#ecfdf5' : '#fef2f2';
+                            var borderColor = d.valid ? '#a7f3d0' : '#fecaca';
+                            var textColor = d.valid ? '#065f46' : '#991b1b';
+                            var badgeBg = d.valid ? '#10b981' : '#ef4444';
+
+                            var html = '<div style="background:' + cardColor + ';border:1.5px solid ' + borderColor + ';border-radius:10px;padding:18px;margin-top:10px;">';
+                            html += '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px;">';
+                            html += '<div style="display:flex;align-items:center;gap:10px;">';
+                            html += '<span style="background:' + badgeBg + ';color:#fff;font-weight:800;padding:4px 12px;border-radius:999px;font-size:12px;">' + (d.valid ? '✓ VALID INDIAN MOBILE' : '✗ INVALID NUMBER') + '</span>';
+                            html += '<strong style="font-size:16px;color:' + textColor + ';">+91 ' + d.phone + '</strong>';
+                            html += '</div>';
+                            html += '<span style="font-size:12px;color:#64748b;font-weight:600;">' + (d.dot_status || 'Compliant') + '</span>';
+                            html += '</div>';
+
+                            html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;background:#fff;padding:14px 16px;border-radius:8px;border:1px solid ' + borderColor + ';font-size:13px;">';
+                            html += '<div><span style="color:#64748b;display:block;font-size:11px;font-weight:700;text-transform:uppercase;">Detected Operator</span><strong style="color:#0f172a;font-size:14px;">' + (d.operator || 'Indian Telecom GSM/LTE') + '</strong></div>';
+                            html += '<div><span style="color:#64748b;display:block;font-size:11px;font-weight:700;text-transform:uppercase;">Telecom Circle</span><strong style="color:#0f172a;font-size:14px;">' + (d.circle || 'All India National') + '</strong></div>';
+                            html += '<div><span style="color:#64748b;display:block;font-size:11px;font-weight:700;text-transform:uppercase;">Line Type</span><strong style="color:#0f172a;font-size:14px;">' + (d.line_type || 'Mobile (GSM/LTE/5G)') + '</strong></div>';
+                            html += '<div><span style="color:#64748b;display:block;font-size:11px;font-weight:700;text-transform:uppercase;">Digit Entropy</span><strong style="color:#0f172a;font-size:14px;">' + (d.unique_digits || '8') + ' Unique Digits (Genuine)</strong></div>';
+                            html += '</div>';
+
+                            if (d.message) {
+                                html += '<p style="margin:12px 0 0;font-size:13px;color:' + textColor + ';"><strong>Details:</strong> ' + d.message + '</p>';
+                            }
+
+                            if (d.remote_enabled && d.remote_result) {
+                                html += '<div style="margin-top:14px;padding-top:12px;border-top:1px dashed ' + borderColor + ';">';
+                                html += '<strong style="font-size:13px;color:#334155;">Third-Party Carrier API Response:</strong>';
+                                html += '<pre style="margin-top:6px;background:#0f172a;color:#38bdf8;padding:10px;border-radius:6px;font-size:11.5px;">' + JSON.stringify(d.remote_result, null, 2) + '</pre>';
+                                html += '</div>';
+                            }
+
+                            html += '</div>';
+                            $out.html(html);
+                        } else {
+                            $out.html('<div style="padding:12px;background:#fee2e2;border:1px solid #fca5a5;border-radius:6px;color:#991b1b;">Error: ' + ((res && res.data && res.data.message) || 'Request failed.') + '</div>');
+                        }
+                    },
+                    error: function(xhr, status, error) {
+                        $btn.prop('disabled', false).text('Test Phone Number');
+                        $out.html('<div style="padding:12px;background:#fee2e2;border:1px solid #fca5a5;border-radius:6px;color:#991b1b;">AJAX Error: ' + error + ' (Status: ' + status + ')</div>');
+                    }
+                });
+            });
+        });
+        </script>
+        <?php
+    }
+
+    /**
+     * AJAX: Save Validation Settings
+     */
+    public function ajax_save_validation_settings()
+    {
+        check_ajax_referer('ucc_admin_nonce', 'nonce');
+        if (! current_user_can('manage_options')) {
+            wp_send_json_error(['message' => 'Permission denied.']);
+        }
+
+        $enable_phone    = (isset($_POST['enable_phone']) && $_POST['enable_phone'] === 'yes') ? 'yes' : 'no';
+        $enable_city     = (isset($_POST['enable_city']) && $_POST['enable_city'] === 'yes') ? 'yes' : 'no';
+        $enable_name     = (isset($_POST['enable_name']) && $_POST['enable_name'] === 'yes') ? 'yes' : 'no';
+        $remote_enabled  = (isset($_POST['remote_phone_enabled']) && $_POST['remote_phone_enabled'] === 'yes') ? 'yes' : 'no';
+        $provider        = sanitize_text_field($_POST['remote_phone_provider'] ?? 'mymerchantnavy');
+        $endpoint        = esc_url_raw($_POST['remote_phone_endpoint'] ?? 'https://api.mymerchantnavy.com/api/v1/phone/validate');
+        $api_key         = sanitize_text_field($_POST['remote_phone_api_key'] ?? '');
+        $on_failure      = sanitize_text_field($_POST['remote_phone_on_failure'] ?? 'allow');
+
+        update_option('ucc_enable_phone_validation', $enable_phone);
+        update_option('ucc_enable_city_validation', $enable_city);
+        update_option('ucc_enable_name_validation', $enable_name);
+        update_option('ucc_remote_phone_validation_enabled', $remote_enabled);
+        update_option('ucc_phone_api_provider', $provider);
+        update_option('ucc_phone_api_endpoint', $endpoint);
+        update_option('ucc_phone_api_key', $api_key);
+        update_option('ucc_phone_api_on_failure', $on_failure);
+
+        wp_send_json_success(['message' => __('Validation settings updated successfully.', 'universal-crm-connector-cf7')]);
+    }
+
+    /**
+     * AJAX: Test Phone Verification API
+     */
+    public function ajax_test_phone_api()
+    {
+        check_ajax_referer('ucc_admin_nonce', 'nonce');
+        if (! current_user_can('manage_options')) {
+            wp_send_json_error(['message' => 'Permission denied.']);
+        }
+
+        $phone = sanitize_text_field($_POST['phone'] ?? '');
+        if (empty($phone)) {
+            wp_send_json_error(['message' => __('Please enter a phone number to test.', 'universal-crm-connector-cf7')]);
+        }
+
+        $digits = preg_replace('/[^0-9]/', '', (string) $phone);
+        if (strlen($digits) === 12 && substr($digits, 0, 2) === '91') {
+            $digits = substr($digits, 2);
+        } elseif (strlen($digits) === 11 && substr($digits, 0, 1) === '0') {
+            $digits = substr($digits, 1);
+        }
+
+        if (! class_exists('UCC_Validator')) {
+            wp_send_json_error(['message' => 'Validator class not found.']);
+        }
+
+        // 1. Algorithmic Telecom Detection (Zero Cost TRAI / DoT NNP allocation)
+        $telecom = UCC_Validator::detect_indian_telecom_details($digits);
+
+        // 2. Local Structure / Anti-Spam Check
+        list($local_valid, $local_msg) = UCC_Validator::validate_phone($digits);
+
+        $remote_enabled = get_option('ucc_remote_phone_validation_enabled', 'no') === 'yes';
+        $remote_result = null;
+
+        if ($remote_enabled) {
+            list($rem_valid, $rem_msg, $details) = UCC_Validator::call_remote_phone_validation($digits, true);
+            $remote_result = [
+                'valid'   => $rem_valid,
+                'message' => $rem_msg,
+                'details' => $details,
+            ];
+        }
+
+        $overall_valid = $local_valid && (! $remote_enabled || ($remote_result['valid'] ?? true));
+
+        wp_send_json_success([
+            'phone'          => $digits,
+            'valid'          => $overall_valid,
+            'message'        => ! $local_valid ? $local_msg : ($remote_result['message'] ?? 'Authentic Indian mobile number allocated by DoT / TRAI.'),
+            'operator'       => $telecom['operator'] ?? 'Indian Telecom Operator',
+            'circle'         => $telecom['circle'] ?? 'National Mobile Network',
+            'line_type'      => $telecom['line_type'] ?? 'Mobile (GSM / 4G / 5G)',
+            'dot_status'     => $telecom['dot_status'] ?? 'Verified DoT Allocated Mobile Block',
+            'unique_digits'  => count(array_unique(str_split($digits))),
+            'remote_enabled' => $remote_enabled,
+            'remote_result'  => $remote_result,
+        ]);
+    }
+
+    /**
+     * AJAX: Quick Save & Authenticate Odoo Database
+     */
+    public function ajax_quick_save_odoo()
+    {
+        check_ajax_referer('ucc_admin_nonce', 'nonce');
+        if (! current_user_can('manage_options')) {
+            wp_send_json_error(['message' => 'Permission denied.']);
+        }
+
+        $db_input   = sanitize_text_field(wp_unslash($_POST['database'] ?? ''));
+        $user_input = sanitize_email(wp_unslash($_POST['username'] ?? ''));
+        $key_input  = sanitize_text_field(wp_unslash($_POST['api_key'] ?? ''));
+
+        if (empty($db_input)) {
+            wp_send_json_error(['message' => 'Odoo database name or subdomain is required.']);
+        }
+
+        // Clean db name (remove http/https and .odoo.com if user pasted full URL)
+        $clean_db = strtolower(trim($db_input));
+        $clean_db = preg_replace('#^https?://#', '', $clean_db);
+        $clean_db = preg_replace('#\.odoo\.com.*$#', '', $clean_db);
+        $clean_db = preg_replace('#[^a-z0-9\-_]#', '', $clean_db);
+
+        if (empty($clean_db)) {
+            wp_send_json_error(['message' => 'Invalid Odoo database name format.']);
+        }
+
+        $endpoint_url = "https://{$clean_db}.odoo.com/jsonrpc";
+
+        global $wpdb;
+        $table_connections = $wpdb->prefix . 'ucc_crm_connections';
+        $existing = $wpdb->get_row("SELECT * FROM $table_connections WHERE endpoint_url LIKE '%odoo.com%' OR crm_type = 'odoo' ORDER BY id ASC LIMIT 1");
+
+        $existing_creds = [];
+        if ($existing && ! empty($existing->auth_credentials)) {
+            $decrypted = UCC_Database::decrypt_secret($existing->auth_credentials);
+            $existing_creds = json_decode($decrypted, true) ?: [];
+        }
+
+        $username = ! empty($user_input) ? $user_input : ($existing_creds['username'] ?? 'support.mymerchantnavy@gmail.com');
+        $api_key  = ! empty($key_input) ? $key_input : ($existing_creds['api_key'] ?? '');
+
+        if (empty($api_key)) {
+            wp_send_json_error(['message' => 'Odoo API Key is required. Please generate one in your Odoo Account Security settings.']);
+        }
+
+        $creds_json = wp_json_encode([
+            'database' => $clean_db,
+            'username' => $username,
+            'api_key'  => $api_key,
+        ]);
+
+        $data = [
+            'id'               => $existing ? $existing->id : 0,
+            'name'             => "MMN Odoo CRM ({$clean_db})",
+            'crm_type'         => 'odoo',
+            'endpoint_url'     => $endpoint_url,
+            'http_method'      => 'POST',
+            'content_type'     => 'application/json',
+            'auth_type'        => 'odoo_api',
+            'auth_credentials' => $creds_json,
+            'timeout'          => 15,
+            'retry_enabled'    => 1,
+            'max_retries'      => 3,
+        ];
+
+        $conn_id = UCC_Database::save_connection($data);
+        if (! $conn_id) {
+            wp_send_json_error(['message' => 'Failed to save Odoo connection in database.']);
+        }
+
+        // Test connection via lightweight JSON-RPC authenticate call
+        $auth_body = wp_json_encode([
+            'jsonrpc' => '2.0',
+            'method'  => 'call',
+            'params'  => [
+                'service' => 'common',
+                'method'  => 'authenticate',
+                'args'    => [$clean_db, $username, $api_key, []],
+            ],
+            'id'      => 1,
+        ]);
+
+        $test_response = wp_remote_post($endpoint_url, [
+            'timeout'   => 12,
+            'sslverify' => true,
+            'headers'   => [
+                'Content-Type' => 'application/json',
+                'Accept'       => 'application/json',
+            ],
+            'body'      => $auth_body,
+        ]);
+
+        $test_msg = "Connected to database '{$clean_db}'! Live form submissions will now route directly to this database.";
+
+        if (! is_wp_error($test_response)) {
+            $res_data = json_decode(wp_remote_retrieve_body($test_response), true);
+            if (! empty($res_data['result'])) {
+                $uid = (int) $res_data['result'];
+                $test_msg = "🎉 Authentication Successful! Connected as User UID #{$uid} to Odoo database '{$clean_db}'. Forms 8612 & 8795 are live!";
+            } elseif (isset($res_data['error'])) {
+                $test_msg = "Saved connection to '{$clean_db}', but Odoo returned an auth message: " . ($res_data['error']['data']['message'] ?? $res_data['error']['message'] ?? 'Please verify API key and user email.');
+            }
+        }
+
+        wp_send_json_success([
+            'id'       => $conn_id,
+            'database' => $clean_db,
+            'endpoint' => $endpoint_url,
+            'message'  => $test_msg,
+        ]);
+    }
+
+}

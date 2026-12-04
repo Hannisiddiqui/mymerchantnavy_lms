@@ -4,7 +4,7 @@ Tags: contact form 7, crm, odoo, webhook, rest api, lead generation, integration
 Requires at least: 5.8
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 2.1.0-beta
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -40,6 +40,13 @@ No. The plugin hooks into `wpcf7_mail_sent` at priority 20 after Google Sheets a
 In Odoo Automation Rules (Trigger: On Webhook), Odoo defaults to an expression expecting `_id` to update existing records. Because Contact Form 7 submissions are brand new leads, evaluating `int(None)` causes an HTTP 500 error. The included Odoo documentation guides you to clear the Target Record formula and use `env['crm.lead'].sudo().create(...)`.
 
 == Changelog ==
+
+= 2.1.0-beta =
+* New Beta module: Meta (Facebook / Instagram) Lead Ads → Odoo CRM.
+* Signed Meta webhook (`X-Hub-Signature-256`), Graph API lead fetch, field mapping, duplicate protection and retry.
+* Local capture table so leads are never lost while the module is disabled.
+* Admin screen with webhook URL, verify token, encrypted App Secret / Page Token, test lead and Beta/Live switch.
+* Disabled by default; leads are tagged BETA in Odoo until the owner goes Live.
 
 = 1.0.0 =
 * Initial production release.
