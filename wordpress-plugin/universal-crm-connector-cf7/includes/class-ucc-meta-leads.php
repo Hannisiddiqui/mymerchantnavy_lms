@@ -992,7 +992,7 @@ class UCC_Meta_Leads
         $webhook    = self::webhook_url();
         $has_secret = self::get_secret('app_secret') !== '';
         $has_token  = self::get_secret('page_token') !== '';
-        $connections = UCC_Database::get_connections();
+        $connections = (array) UCC_Database::get_connections();
         $rows        = self::get_recent(25);
         $counts      = self::count_by_status();
         ?>
