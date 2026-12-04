@@ -1273,6 +1273,7 @@ class UCC_Meta_Leads
                 post('ucc_meta_regenerate_token', {}, function (err, d) {
                     if (err) return notice(err, true);
                     $('#uccMetaVerifyToken').val(d.token);
+                    $('#uccMetaVerifyToken').next('.ucc-meta-copy').attr('data-copy', d.token);
                     notice(d.message, false);
                 });
             });
