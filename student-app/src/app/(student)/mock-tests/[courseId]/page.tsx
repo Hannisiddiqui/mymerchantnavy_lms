@@ -4,20 +4,25 @@ import { useParams } from "next/navigation";
 import { ClipboardList } from "lucide-react";
 import * as api from "@/lib/api";
 import { useApi } from "@/lib/use-api";
+import { MockTestFolderCard } from "@/components/course/MockTestFolderCard";
 import { TestCard } from "@/components/test/TestCard";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/States";
 
-/** Step 2: only the mock tests of the chosen course (practice tests stay inside their chapters). */
+/** Step 2: only the mock tests of the chosen course organized by folders and standalone cards. */
 export default function CourseMockTestsPage() {
   const { courseId } = useParams<{ courseId: string }>();
   const { data, loading, error, reload } = useApi(async () => {
-    const [course, tests] = await Promise.all([api.courses.getCourse(Number(courseId)), api.tests.getMockTests()]);
-    return { course, tests: tests.filter((t) => t.courseId === Number(courseId)) };
+    const course = await api.courses.getCourse(Number(courseId));
+    return { course };
   }, [courseId]);
 
   if (loading) return <PageSkeleton />;
-  if (error || !data) return <ErrorState message={error ?? "Course not found"} onRetry={reload} />;
+  if (error || !data?.course) return <ErrorState message={error ?? "Course not found"} onRetry={reload} />;
+
+  const mockItems = (data.course.curriculum || []).filter(
+    (item) => item.kind === "mock_test_folder" || item.kind === "test"
+  );
 
   return (
     <>
@@ -26,13 +31,16 @@ export default function CourseMockTestsPage() {
         subtitle="Mock tests — attempt as many times as you like"
         crumbs={[{ label: "Mock Tests", href: "/mock-tests" }, { label: data.course.title }]}
       />
-      {data.tests.length === 0 ? (
+      {mockItems.length === 0 ? (
         <EmptyState icon={ClipboardList} title="No mock tests in this course yet" />
       ) : (
-        <div className="space-y-3">
-          {data.tests.map((t) => (
-            <TestCard key={t.id} test={t} />
-          ))}
+        <div className="space-y-4">
+          {mockItems.map((item) => {
+            if (item.kind === "mock_test_folder") {
+              return <MockTestFolderCard key={`f-${item.folder.id}`} folder={item.folder} defaultExpanded={false} />;
+            }
+            return <TestCard key={`t-${item.test.id}`} test={item.test} />;
+          })}
         </div>
       )}
     </>

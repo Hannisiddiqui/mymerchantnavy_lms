@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\StudentResource\RelationManagers;
 
+use App\Filament\Support\AssignCourseAction;
 use App\Models\Course;
 use App\Services\Courses\EnrollmentService;
 use Filament\Actions\Action;
@@ -10,8 +11,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
 /**
- * Courses this student can access. Courses arrive only through purchases (Razorpay via WordPress),
- * so there is no "assign" button here; an admin can still remove access.
+ * Courses this student can access. Admins can manually assign or remove courses here.
  */
 class CoursesRelationManager extends RelationManager
 {
@@ -29,10 +29,28 @@ class CoursesRelationManager extends RelationManager
                 TextColumn::make('pivot.expires_at')->label('Valid until')->dateTime('d M Y')->placeholder('Lifetime'),
             ])
             ->recordActions([
-                Action::make('remove')->label('Remove access')->icon('heroicon-o-x-mark')->color('danger')->requiresConfirmation()
-                    ->action(fn (Course $record) => app(EnrollmentService::class)->remove($this->getOwnerRecord(), $record)),
+                AssignCourseAction::extendValidity(function (Course $record) {
+                    return \App\Models\Enrollment::where('user_id', $this->getOwnerRecord()->id)
+                        ->where('course_id', $record->id)
+                        ->first();
+                }),
+                Action::make('remove')
+                    ->label('Remove access')
+                    ->icon('heroicon-o-x-mark')
+                    ->color('danger')
+                    ->requiresConfirmation()
+                    ->modalHeading(fn (Course $record) => "Remove access to {$record->title}?")
+                    ->modalDescription('This student will lose access to the course content and tests immediately.')
+                    ->modalSubmitActionLabel('Remove Access')
+                    ->action(function (Course $record) {
+                        app(EnrollmentService::class)->remove($this->getOwnerRecord(), $record, auth('admin')->user());
+                        \Filament\Notifications\Notification::make()->title('Course access removed')->danger()->send();
+                    }),
             ])
-            ->emptyStateHeading('No purchases yet')
-            ->emptyStateDescription('Courses appear here when the student buys one.');
+            ->toolbarActions([
+                AssignCourseAction::forStudent(fn () => $this->getOwnerRecord()),
+            ])
+            ->emptyStateHeading('No courses assigned yet')
+            ->emptyStateDescription('Courses appear here when the student buys or is assigned one.');
     }
 }

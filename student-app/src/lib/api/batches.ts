@@ -133,3 +133,58 @@ export async function get(slug: string): Promise<BatchItem> {
   return request<BatchItem>(`/batches/${slug}`);
 }
 
+export interface PaymentConfig {
+  enabled: boolean;
+  inapp_enabled: boolean;
+  wp_enabled: boolean;
+  mode: "test" | "live";
+  key_id: string;
+  currency: string;
+}
+
+export interface RazorpayOrderResponse {
+  already_enrolled?: boolean;
+  enrolled?: boolean;
+  free?: boolean;
+  redirect?: string;
+  message?: string;
+  order_id?: string;
+  amount?: number;
+  final_price?: number;
+  discount?: number;
+  coupon_code?: string;
+  currency?: string;
+  key?: string;
+  mode?: "test" | "live";
+  batch_title?: string;
+  prefill?: { name?: string; email?: string; contact?: string };
+}
+
+export async function getPaymentConfig(): Promise<PaymentConfig> {
+  if (USE_MOCK) {
+    return { enabled: true, inapp_enabled: true, wp_enabled: true, mode: "test", key_id: "", currency: "INR" };
+  }
+  try {
+    return await request<PaymentConfig>("/payments/config");
+  } catch {
+    return { enabled: false, inapp_enabled: false, wp_enabled: true, mode: "live", key_id: "", currency: "INR" };
+  }
+}
+
+export async function createRazorpayOrder(slug: string, coupon?: string): Promise<RazorpayOrderResponse> {
+  return request<RazorpayOrderResponse>(`/batches/${encodeURIComponent(slug)}/razorpay/order`, {
+    method: "POST",
+    body: JSON.stringify(coupon ? { coupon } : {}),
+  });
+}
+
+export async function verifyRazorpayOrder(
+  slug: string,
+  payload: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }
+): Promise<{ enrolled: boolean; redirect?: string; message?: string }> {
+  return request(`/batches/${encodeURIComponent(slug)}/razorpay/verify`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+

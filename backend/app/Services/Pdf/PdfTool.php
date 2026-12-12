@@ -29,6 +29,14 @@ class PdfTool
         return $this->run(['split', $pdfPath, $outPdf, (string) $first, (string) $last], 120);
     }
 
+    /** Extracts chapter topic/subtopic headings from the PDF outline, Contents page, or headings. */
+    public function topics(string $pdfPath): array
+    {
+        $res = $this->run(['topics', $pdfPath], 30);
+
+        return is_array($res['topics'] ?? null) ? $res['topics'] : [];
+    }
+
     /** True when python and PyMuPDF can be started. */
     public function available(): bool
     {

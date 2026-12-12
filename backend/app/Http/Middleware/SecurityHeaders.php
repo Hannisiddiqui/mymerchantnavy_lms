@@ -9,8 +9,27 @@ use Symfony\Component\HttpFoundation\Response;
 /** Browser-side protections added to every response of the API and the admin panel. */
 class SecurityHeaders
 {
+    private const BLOCKED_AI_SCRAPERS = [
+        'gptbot', 'chatgpt-user', 'oai-searchbot', 'claudebot', 'claude-web',
+        'anthropic-ai', 'google-extended', 'ccbot', 'perplexitybot', 'bytespider',
+        'amazonbot', 'meta-externalagent', 'applebot-extended', 'cohere-ai',
+        'diffbot', 'omgilibot', 'youbot', 'httrack', 'webcopier', 'teleport',
+        'offline explorer', 'scrapy', 'sitesucker',
+    ];
+
     public function handle(Request $request, Closure $next): Response
     {
+        $ua = strtolower((string) $request->userAgent());
+        if ($ua !== '') {
+            foreach (self::BLOCKED_AI_SCRAPERS as $bot) {
+                if (str_contains($ua, $bot)) {
+                    return response('Access denied.', 403, [
+                        'X-Robots-Tag' => 'noindex, nofollow, noai, noimageai',
+                    ]);
+                }
+            }
+        }
+
         $response = $next($request);
         $isApi = $request->is('api/*');
 
@@ -21,6 +40,7 @@ class SecurityHeaders
             'Cross-Origin-Opener-Policy' => 'same-origin',
             'X-Permitted-Cross-Domain-Policies' => 'none',
             'X-Frame-Options' => 'DENY',
+            'X-Robots-Tag' => 'noindex, nofollow, noai, noimageai',
             // The API only returns JSON: nothing in it may ever load or run anything. The admin panel needs its own scripts,
             // so there it only blocks framing, plugins, base-tag tricks and form posts to other sites.
             'Content-Security-Policy' => $isApi

@@ -87,6 +87,201 @@ class UCC_Database
         // Run default seed if this is first installation
         self::seed_defaults();
         self::sync_live_odoo_and_forms();
+        self::create_hub_tables();
+    }
+
+    /**
+     * Create Unified Hub tables (Student Funnels + Secure OTP Challenges) and seed default options safely.
+     */
+    public static function create_hub_tables()
+    {
+        global $wpdb;
+        $charset_collate = $wpdb->get_charset_collate();
+        require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+
+        $table_funnels = $wpdb->prefix . 'ucc_student_funnels';
+        $sql_funnels = "CREATE TABLE $table_funnels (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            phone varchar(15) NOT NULL,
+            name varchar(150) NOT NULL DEFAULT '',
+            city varchar(150) NOT NULL DEFAULT '',
+            age smallint(5) unsigned DEFAULT NULL,
+            email varchar(191) NOT NULL DEFAULT '',
+            page_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            page_slug varchar(150) NOT NULL DEFAULT '',
+            page_title varchar(255) NOT NULL DEFAULT '',
+            course_slug varchar(150) NOT NULL DEFAULT 'general',
+            course_title varchar(255) NOT NULL DEFAULT '',
+            product_id varchar(150) NOT NULL DEFAULT '',
+            payment_url text,
+            rzp_order_id varchar(150) NOT NULL DEFAULT '',
+            rzp_payment_id varchar(150) NOT NULL DEFAULT '',
+            amount decimal(10,2) NOT NULL DEFAULT 0.00,
+            stage varchar(40) NOT NULL DEFAULT 'otp_verified',
+            left_at_payment tinyint(1) NOT NULL DEFAULT 0,
+            left_at datetime DEFAULT NULL,
+            paid_at datetime DEFAULT NULL,
+            lms_user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            lms_funnel_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            wp_user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            reminder_count int(11) NOT NULL DEFAULT 0,
+            last_reminded_at datetime DEFAULT NULL,
+            last_reminder_channel varchar(30) NOT NULL DEFAULT '',
+            ip_hash varchar(64) NOT NULL DEFAULT '',
+            meta longtext,
+            created_at datetime DEFAULT CURRENT_TIMESTAMP,
+            updated_at datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY  (id),
+            KEY phone_course (phone, course_slug),
+            KEY left_at_payment (left_at_payment),
+            KEY stage (stage),
+            KEY updated_at (updated_at)
+        ) $charset_collate;";
+        dbDelta($sql_funnels);
+
+        $table_challenges = $wpdb->prefix . 'ucc_otp_challenges';
+        $sql_challenges = "CREATE TABLE $table_challenges (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            challenge_id varchar(64) NOT NULL,
+            phone varchar(15) NOT NULL,
+            otp_hash varchar(255) NOT NULL DEFAULT '',
+            proof_token_hash varchar(128) NOT NULL DEFAULT '',
+            attempts tinyint(3) unsigned NOT NULL DEFAULT 0,
+            expires_at datetime NOT NULL,
+            verified_at datetime DEFAULT NULL,
+            ip_hash varchar(64) NOT NULL DEFAULT '',
+            ua_hash varchar(64) NOT NULL DEFAULT '',
+            created_at datetime DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY  (id),
+            UNIQUE KEY challenge_id (challenge_id),
+            KEY phone (phone),
+            KEY expires_at (expires_at)
+        ) $charset_collate;";
+        dbDelta($sql_challenges);
+
+        // 3. Meta Lead Ads capture table (Beta module)
+        $table_meta_leads = $wpdb->prefix . 'ucc_meta_leads';
+        $sql_meta_leads = "CREATE TABLE $table_meta_leads (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            leadgen_id varchar(64) NOT NULL,
+            form_id varchar(64) NOT NULL DEFAULT '',
+            form_name varchar(191) NOT NULL DEFAULT '',
+            page_id varchar(64) NOT NULL DEFAULT '',
+            ad_id varchar(64) NOT NULL DEFAULT '',
+            campaign_id varchar(64) NOT NULL DEFAULT '',
+            full_name varchar(191) NOT NULL DEFAULT '',
+            email varchar(191) NOT NULL DEFAULT '',
+            phone varchar(32) NOT NULL DEFAULT '',
+            city varchar(191) NOT NULL DEFAULT '',
+            status varchar(30) NOT NULL DEFAULT 'received',
+            mode varchar(10) NOT NULL DEFAULT 'beta',
+            odoo_lead_id bigint(20) unsigned DEFAULT NULL,
+            odoo_url text,
+            raw_payload longtext,
+            response_body longtext,
+            error_message text,
+            created_at datetime DEFAULT CURRENT_TIMESTAMP,
+            updated_at datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY  (id),
+            UNIQUE KEY leadgen_id (leadgen_id),
+            KEY status (status),
+            KEY created_at (created_at)
+        ) $charset_collate;";
+        dbDelta($sql_meta_leads);
+
+        self::seed_hub_defaults();
+        self::seed_meta_defaults();
+        update_option('ucc_hub_db_version', defined('UCC_DB_VERSION') ? UCC_DB_VERSION : '2.1.0');
+    }
+
+    /**
+     * Seed Meta Lead Ads (Beta) options without overwriting existing configuration.
+     */
+    public static function seed_meta_defaults()
+    {
+        add_option('ucc_meta_leads_enabled', 'no');
+        add_option('ucc_meta_leads_mode', 'beta');
+
+        if (get_option('ucc_meta_leads_settings', null) === null) {
+            add_option('ucc_meta_leads_settings', [
+                'graph_version'  => 'v21.0',
+                'verify_token'   => wp_generate_password(32, false, false),
+                'app_secret_enc' => '',
+                'page_token_enc' => '',
+                'page_id'        => '',
+                'source_label'   => 'Meta Lead Ads',
+                'connection_id'  => 0,
+            ]);
+        }
+    }
+
+    /**
+     * Seed Draft/Beta preview defaults, gp-rating + dns-imucet page rules, and reminder templates without overwriting existing configs.
+     */
+    public static function seed_hub_defaults()
+    {
+        add_option('ucc_hub_mode', 'draft'); // SAFE BY DEFAULT: stays in Draft/Beta until admin clicks Go Live
+        add_option('ucc_hub_admin_auto_preview', 'yes');
+        if (! get_option('ucc_beta_preview_token')) {
+            add_option('ucc_beta_preview_token', wp_generate_password(24, false, false));
+        }
+        add_option('ucc_global_forms_otp_enabled', 'yes');
+        add_option('ucc_otp_auto_advance_ms', 2000);
+        add_option('ucc_otp_beta_helper', 'yes');
+        add_option('ucc_hub_rate_limit_phone_15m', 5);
+        add_option('ucc_hub_rate_limit_ip_15m', 12);
+
+        if (get_option('ucc_page_pass_rules', null) === null) {
+            $rules = [
+                'rule_gp_rating' => [
+                    'id'                   => 'rule_gp_rating',
+                    'enabled'              => 'yes',
+                    'page_id'              => 9741,
+                    'page_slug'            => 'gp-rating',
+                    'page_title'           => 'G.P Rating',
+                    'course_slug'          => 'gp-rating-pass',
+                    'course_title'         => 'GP Rating Foundation Pass',
+                    'product_id'           => 'gp-rating-pass',
+                    'price'                => 2999,
+                    'trigger_selector'     => '[data-mnd-open], .mmn-start-prep',
+                    'trigger_text'         => 'Start your preparation',
+                    'match_all_triggers'   => 'no',
+                    'payment_mode'         => 'both',
+                    'external_payment_url' => '',
+                    'require_email'        => 'yes',
+                ],
+                'rule_dns_imucet' => [
+                    'id'                   => 'rule_dns_imucet',
+                    'enabled'              => 'yes',
+                    'page_id'              => 9881,
+                    'page_slug'            => 'dns-imucet',
+                    'page_title'           => 'DNS IMUCET',
+                    'course_slug'          => 'dns-imucet-pass',
+                    'course_title'         => 'DNS & IMU-CET Preparation Pass',
+                    'product_id'           => 'dns-bsc-pass',
+                    'price'                => 5499,
+                    'trigger_selector'     => '[data-mnd-open], .mmn-start-prep',
+                    'trigger_text'         => 'Start your preparation',
+                    'match_all_triggers'   => 'no',
+                    'payment_mode'         => 'both',
+                    'external_payment_url' => '',
+                    'require_email'        => 'yes',
+                ],
+            ];
+            add_option('ucc_page_pass_rules', $rules);
+        }
+
+        if (get_option('ucc_reminder_settings', null) === null) {
+            add_option('ucc_reminder_settings', [
+                'auto_enabled'  => 'no',
+                'delay_minutes' => 30,
+                'channel'       => 'both',
+                'max_reminders' => 2,
+                'email_subject' => 'You are one step away from your {course_title}!',
+                'email_body'    => "<p>Hi {name},</p>\n<p>You verified your mobile number and filled your details for <strong>{course_title}</strong> (&#8377;{price}). You are just <strong>one step away</strong> from activating your pass.</p>\n<p>Your details are already saved in our system &mdash; click below to jump straight back to payment without re-entering anything:</p>",
+                'sms_template'  => 'Hi {name}, you are 1 step away from unlocking {course_title} (Rs.{price}) on My Merchant Navy. Complete payment here: {resume_url}',
+            ]);
+        }
     }
 
     /**
@@ -109,18 +304,25 @@ class UCC_Database
         // 1. Update existing Odoo connection or insert direct JSON-RPC connection
         $existing_conn = $wpdb->get_row("SELECT * FROM $table_connections WHERE endpoint_url LIKE '%odoo.com%' OR endpoint_url LIKE '%myodoo.example.com%' OR crm_type = 'odoo' ORDER BY id ASC LIMIT 1");
         if ($existing_conn) {
-            $wpdb->update($table_connections, [
-                'name'             => 'MMN Odoo Enterprise CRM (Direct API)',
+            // Keep user's custom database and credentials if they have set them!
+            $update_data = [
+                'name'             => $existing_conn->name ?: 'MMN Odoo Enterprise CRM (Direct API)',
                 'crm_type'         => 'odoo',
-                'endpoint_url'     => $real_odoo_url,
                 'http_method'      => 'POST',
                 'content_type'     => 'application/json',
                 'auth_type'        => 'odoo_api',
-                'auth_credentials' => $encrypted_creds,
                 'timeout'          => 15,
                 'retry_enabled'    => 1,
                 'max_retries'      => 3,
-            ], ['id' => $existing_conn->id]);
+            ];
+            // Only populate defaults if currently empty or using dummy example
+            if (empty($existing_conn->endpoint_url) || strpos($existing_conn->endpoint_url, 'myodoo.example.com') !== false) {
+                $update_data['endpoint_url'] = $real_odoo_url;
+            }
+            if (empty($existing_conn->auth_credentials)) {
+                $update_data['auth_credentials'] = $encrypted_creds;
+            }
+            $wpdb->update($table_connections, $update_data, ['id' => $existing_conn->id]);
             $conn_id = $existing_conn->id;
         } else {
             $wpdb->insert($table_connections, [
@@ -212,6 +414,41 @@ class UCC_Database
                 'source_label'   => 'Sales Funnel / Eligibility Checker',
                 'field_mappings' => wp_json_encode($mappings_b),
                 'static_fields'  => wp_json_encode($static_b),
+                'created_at'     => current_time('mysql'),
+            ]);
+        }
+
+        // 4. Mappings for Form C (9947: "Data Needed (Age)")
+        $mappings_c = [
+            ['cf7_field' => 'full-name',   'crm_key' => 'name',         'transform' => 'trim',            'default_value' => 'Candidate'],
+            ['cf7_field' => 'user-age',    'crm_key' => 'age',          'transform' => 'trim',            'default_value' => ''],
+            ['cf7_field' => 'whatsapp',    'crm_key' => 'phone',        'transform' => 'clean_phone_10',  'default_value' => ''],
+            ['cf7_field' => 'city',        'crm_key' => 'city',         'transform' => 'trim',            'default_value' => ''],
+            ['cf7_field' => 'form-source', 'crm_key' => 'source',       'transform' => 'trim',            'default_value' => 'Course Lead (Age Form)'],
+        ];
+        $static_c = [
+            ['key' => 'source', 'value' => 'Course Lead (Age Form)'],
+            ['key' => '_model', 'value' => 'crm.lead'],
+        ];
+
+        // Ensure Form 9947 is mapped and enabled
+        $exists_9947 = $wpdb->get_var($wpdb->prepare("SELECT id FROM $table_mappings WHERE cf7_form_id = %d", 9947));
+        if ($exists_9947) {
+            $wpdb->update($table_mappings, [
+                'connection_id'  => $conn_id,
+                'enabled'        => 1,
+                'source_label'   => 'Course Lead (Age Form)',
+                'field_mappings' => wp_json_encode($mappings_c),
+                'static_fields'  => wp_json_encode($static_c),
+            ], ['id' => $exists_9947]);
+        } else {
+            $wpdb->insert($table_mappings, [
+                'cf7_form_id'    => 9947,
+                'connection_id'  => $conn_id,
+                'enabled'        => 1,
+                'source_label'   => 'Course Lead (Age Form)',
+                'field_mappings' => wp_json_encode($mappings_c),
+                'static_fields'  => wp_json_encode($static_c),
                 'created_at'     => current_time('mysql'),
             ]);
         }

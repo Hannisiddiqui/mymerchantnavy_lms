@@ -254,6 +254,27 @@ class MMN_Email_Detector
             'rediffmail.com', 'zoho.com', 'aol.com', 'me.com', 'mac.com',
         ];
 
+        // DNS Existence Check: Block non-existent or fake domains (e.g. ffrgrvr.com)
+        if (! in_array($domain, $trusted_providers, true) && function_exists('checkdnsrr')) {
+            if (! @checkdnsrr($domain, 'MX') && ! @checkdnsrr($domain, 'A')) {
+                return [
+                    'blocked' => true,
+                    'reason'  => 'The email domain @' . esc_html($domain) . ' does not exist. Please use a valid personal email address.',
+                    'domain'  => $domain,
+                ];
+            }
+        }
+
+        // Email username gibberish check (e.g. fcfsdce, asdfghjk)
+        $user_part = explode('@', $email)[0] ?? '';
+        if (preg_match('/[bcdfghjklmnpqrstvwxyz]{6,}/i', $user_part)) {
+            return [
+                'blocked' => true,
+                'reason'  => 'Please enter a genuine personal email address, not random characters.',
+                'domain'  => $domain,
+            ];
+        }
+
         if (! in_array($domain, $trusted_providers, true)) {
             $cache_key = 'mmn_disp_' . md5($domain);
             $cached_status = function_exists('get_transient') ? get_transient($cache_key) : false;

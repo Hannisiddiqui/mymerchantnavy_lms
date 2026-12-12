@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Models\ActivityLog;
 use App\Models\Setting;
+use Filament\Actions\Action;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -35,6 +36,37 @@ class PageVisibilitySettings extends Page
         return auth('admin')->user()?->isSuperAdmin() ?? false;
     }
 
+    protected function getHeaderActions(): array
+    {
+        $isLive = filter_var(Setting::get('doubts_live', Setting::get('page_visibility_doubts', '0')), FILTER_VALIDATE_BOOLEAN);
+
+        return [
+            Action::make('toggle_live')
+                ->label($isLive ? '🟢 Doubts: Live for Students' : '🟡 Doubts: In Beta (Hidden)')
+                ->color($isLive ? 'success' : 'warning')
+                ->icon($isLive ? 'heroicon-o-check-circle' : 'heroicon-o-rocket-launch')
+                ->tooltip($isLive ? 'Doubts is active for all students. Click to switch to Beta testing only.' : 'Currently in Beta. Click to push Doubts live for all students in one click!')
+                ->action(function () use ($isLive) {
+                    $newState = ! $isLive;
+                    Setting::set('doubts_live', $newState ? '1' : '0', 'Doubts live state');
+                    Setting::set('page_visibility_doubts', $newState ? '1' : '0', 'Doubts page visibility');
+
+                    Notification::make()
+                        ->title($newState ? '🚀 Doubts is now LIVE for all students!' : '🟡 Doubts is now in Beta testing mode (hidden from regular students).')
+                        ->success()
+                        ->send();
+                }),
+
+            Action::make('check_beta_lms')
+                ->label('👁️ Check Doubts in LMS (1-Click)')
+                ->color('info')
+                ->icon('heroicon-o-arrow-top-right-on-square')
+                ->tooltip('Open the Student LMS directly in a new tab with Beta Mode active to test Doubts immediately.')
+                ->url(fn () => rtrim((string) config('lms.student_app_url', 'http://localhost:3000'), '/') . '/doubts?beta=1')
+                ->openUrlInNewTab(),
+        ];
+    }
+
     public function mount(): void
     {
         $this->form->fill([
@@ -45,6 +77,7 @@ class PageVisibilitySettings extends Page
             'page_visibility_results' => filter_var(Setting::get('page_visibility_results', '1'), FILTER_VALIDATE_BOOLEAN),
             'page_visibility_notes' => filter_var(Setting::get('page_visibility_notes', '1'), FILTER_VALIDATE_BOOLEAN),
             'page_visibility_profile' => filter_var(Setting::get('page_visibility_profile', '1'), FILTER_VALIDATE_BOOLEAN),
+            'page_visibility_doubts' => filter_var(Setting::get('doubts_live', Setting::get('page_visibility_doubts', '0')), FILTER_VALIDATE_BOOLEAN),
         ]);
     }
 
@@ -90,6 +123,11 @@ class PageVisibilitySettings extends Page
                             ->label('Student Profile (/profile)')
                             ->helperText('Student account details, exam target, and device management.')
                             ->default(true),
+
+                        Toggle::make('page_visibility_doubts')
+                            ->label('Student Doubts (/doubts) [Beta Feature]')
+                            ->helperText('Turn ON to make Doubts live for all enrolled students on the LMS. Turn OFF to keep in Beta/Super Admin testing only.')
+                            ->default(false),
                     ])->columns(2),
             ]);
     }
@@ -106,11 +144,15 @@ class PageVisibilitySettings extends Page
             'page_visibility_results',
             'page_visibility_notes',
             'page_visibility_profile',
+            'page_visibility_doubts',
         ];
 
         foreach ($keys as $key) {
             Setting::set($key, ! empty($formData[$key]) ? '1' : '0', 'Student LMS page visibility toggle.');
         }
+
+        // Also sync doubts_live
+        Setting::set('doubts_live', ! empty($formData['page_visibility_doubts']) ? '1' : '0', 'Doubts live state');
 
         ActivityLog::record(
             event: 'page_visibility.updated',

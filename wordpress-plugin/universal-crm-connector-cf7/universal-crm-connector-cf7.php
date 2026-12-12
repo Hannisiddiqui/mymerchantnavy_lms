@@ -1,9 +1,9 @@
 <?php
 /**
- * Plugin Name: Universal CRM Connector for Contact Form 7
+ * Plugin Name: MMN Unified Hub — CRM, OTP & LMS Checkout
  * Plugin URI:  https://mymerchantnavy.com
- * Description: Connect Contact Form 7 forms to Odoo CRM, HubSpot, Zoho, and custom REST APIs / Webhooks with visual field mapping, automatic retries, SSRF protection, and audit logs without interfering with Google Sheets or transactional emails.
- * Version:     1.0.0
+ * Description: Unified WordPress + LMS + Odoo CRM control hub featuring phone-first mobile OTP verification, returning-student auto-resume, per-page Razorpay Pass launch, payment drop-off recovery reminders, and Draft/Beta sandbox mode.
+ * Version:     2.1.0-beta
  * Author:      My Merchant Navy Engineering Team
  * Author URI:  https://mymerchantnavy.com
  * License:     GPL-2.0+
@@ -19,18 +19,27 @@ if (! defined('ABSPATH')) {
     exit;
 }
 
-define('UCC_VERSION', '1.0.0');
+define('UCC_VERSION', '2.1.0-beta');
+define('UCC_DB_VERSION', '2.1.0');
 define('UCC_PLUGIN_FILE', __FILE__);
 define('UCC_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('UCC_PLUGIN_URL', plugin_dir_url(__FILE__));
 
 // Load Core Architecture Classes
 require_once UCC_PLUGIN_DIR . 'includes/class-ucc-database.php';
+require_once UCC_PLUGIN_DIR . 'includes/class-ucc-security.php';
+require_once UCC_PLUGIN_DIR . 'includes/class-ucc-lms-bridge.php';
+require_once UCC_PLUGIN_DIR . 'includes/class-ucc-reminders.php';
+require_once UCC_PLUGIN_DIR . 'includes/class-ucc-deduplicator.php';
+require_once UCC_PLUGIN_DIR . 'includes/class-ucc-validator.php';
 require_once UCC_PLUGIN_DIR . 'includes/class-ucc-cf7.php';
+require_once UCC_PLUGIN_DIR . 'includes/class-ucc-pass-otp.php';
 require_once UCC_PLUGIN_DIR . 'includes/class-ucc-mapper.php';
 require_once UCC_PLUGIN_DIR . 'includes/class-ucc-dispatcher.php';
 require_once UCC_PLUGIN_DIR . 'includes/class-ucc-logger.php';
 require_once UCC_PLUGIN_DIR . 'includes/class-ucc-odoo.php';
+require_once UCC_PLUGIN_DIR . 'includes/class-ucc-meta-leads.php';
+require_once UCC_PLUGIN_DIR . 'includes/class-ucc-hub-admin.php';
 require_once UCC_PLUGIN_DIR . 'includes/class-ucc-admin.php';
 
 /**
@@ -50,11 +59,18 @@ class UCC_Plugin
 
     private function __construct()
     {
-        // Initialize CF7 Submission Listener
+        // Initialize CF7 Submission Listener, OTP Pass Flow, and Drop-off Recovery Cron
         UCC_CF7::instance();
+        UCC_Pass_OTP::instance();
+        UCC_Reminders::init();
+        UCC_Meta_Leads::init();
 
-        // Auto-sync direct Odoo connection and form mappings on site load
+        // Auto-sync direct Odoo connection, form mappings, and Hub DB tables
         add_action('init', function () {
+            if (get_option('ucc_hub_db_version') !== UCC_DB_VERSION) {
+                UCC_Database::create_hub_tables();
+            }
+
             if (get_option('ucc_live_odoo_direct_api_v5') !== 'yes') {
                 UCC_Database::sync_live_odoo_and_forms();
                 update_option('ucc_live_odoo_direct_api_v5', 'yes');
@@ -256,6 +272,7 @@ class UCC_Plugin
 
         // Initialize Admin UI if in WP Admin
         if (is_admin()) {
+            UCC_Hub_Admin::instance();
             UCC_Admin::instance();
             add_filter('plugin_action_links_' . plugin_basename(__FILE__), [$this, 'add_action_links']);
             add_action('admin_notices', [$this, 'check_dependencies_notice']);
@@ -282,9 +299,11 @@ class UCC_Plugin
      */
     public static function deactivate()
     {
-        $timestamp = wp_next_scheduled('ucc_daily_cleanup_event');
-        if ($timestamp) {
-            wp_unschedule_event($timestamp, 'ucc_daily_cleanup_event');
+        foreach (['ucc_daily_cleanup_event', 'ucc_dropoff_recovery_cron'] as $hook) {
+            $timestamp = wp_next_scheduled($hook);
+            if ($timestamp) {
+                wp_unschedule_event($timestamp, $hook);
+            }
         }
     }
 
@@ -296,7 +315,7 @@ class UCC_Plugin
         $settings_link = sprintf(
             '<a href="%s">%s</a>',
             esc_url(admin_url('admin.php?page=universal-crm-connector')),
-            __('Settings & Mappings', 'universal-crm-connector-cf7')
+            __('Hub Settings', 'universal-crm-connector-cf7')
         );
         array_unshift($links, $settings_link);
         return $links;
@@ -311,7 +330,7 @@ class UCC_Plugin
             ?>
             <div class="notice notice-warning is-dismissible">
                 <p>
-                    <strong><?php esc_html_e('Universal CRM Connector:', 'universal-crm-connector-cf7'); ?></strong>
+                    <strong><?php esc_html_e('MMN Unified Hub:', 'universal-crm-connector-cf7'); ?></strong>
                     <?php esc_html_e('Contact Form 7 does not appear to be active. Please activate Contact Form 7 to enable automated form submission delivery to your CRM.', 'universal-crm-connector-cf7'); ?>
                 </p>
             </div>

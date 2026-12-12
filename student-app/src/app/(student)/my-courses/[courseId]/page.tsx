@@ -6,6 +6,7 @@ import * as api from "@/lib/api";
 import { useApi } from "@/lib/use-api";
 import { cn } from "@/lib/utils";
 import { SubjectCard } from "@/components/course/SubjectCard";
+import { MockTestFolderCard } from "@/components/course/MockTestFolderCard";
 import { TestCard } from "@/components/test/TestCard";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ProgressBar } from "@/components/ui/ProgressBar";
@@ -47,17 +48,27 @@ export default function CoursePage() {
 
       <h2 className="mb-4 text-lg font-bold text-navy-900 dark:text-white">Course content</h2>
       <ol className="space-y-3">
-        {course.curriculum.map((item) =>
-          item.kind === "subject" ? (
-            <li key={`s-${item.subject.id}`}>
-              <SubjectCard subject={item.subject} courseId={course.id} index={++subjectNo} />
-            </li>
-          ) : (
+        {course.curriculum.map((item) => {
+          if (item.kind === "subject") {
+            return (
+              <li key={`s-${item.subject.id}`}>
+                <SubjectCard subject={item.subject} courseId={course.id} index={++subjectNo} />
+              </li>
+            );
+          }
+          if (item.kind === "mock_test_folder") {
+            return (
+              <li key={`f-${item.folder.id}`}>
+                <MockTestFolderCard folder={item.folder} />
+              </li>
+            );
+          }
+          return (
             <li key={`t-${item.test.id}`}>
               <TestCard test={item.test} className="border-navy-900/15 bg-gradient-to-r from-slate-50 to-white" />
             </li>
-          ),
-        )}
+          );
+        })}
       </ol>
     </>
   );

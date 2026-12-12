@@ -239,3 +239,46 @@ This unhandled exception triggers an immediate `HTTP 500 Internal Server Error`.
 * **Google Sheets Coexistence:** Verified priority 20 on `wpcf7_mail_sent` wrapped in `try...catch` ensures Google Sheets runs unaffected.
 * **Live Odoo Webhook Endpoint Verification:** The plugin includes the "Send Test Request" console so the administrator can test their real private Odoo URL from the WordPress admin interface safely.
 
+---
+
+## 9. Meta Lead Ads → Odoo CRM (Beta)
+
+The plugin can receive Meta (Facebook / Instagram) instant-form leads and create them in Odoo CRM automatically.
+
+**Status: Beta.** The module is disabled by default and new leads are only captured locally until you press **Enable Meta Lead Sync**. While the module is in Beta mode every lead is tagged `BETA` in Odoo so it is easy to find and delete after review.
+
+### Webhook endpoint
+
+```
+https://YOUR-SITE/wp-json/ucc/v1/meta-leads
+```
+
+The exact URL and the generated Verify Token are shown in **MMN Unified Hub → Meta Leads (Beta)**.
+
+### One-time Meta setup
+
+1. Open the Meta App Dashboard → **Add Product → Webhooks → Page**.
+2. Callback URL: paste the URL from the plugin.
+3. Verify Token: paste the token from the plugin (use **Regenerate** if you want a fresh one).
+4. Subscribe to the **`leadgen`** field.
+5. Grant `leads_retrieval`, `pages_show_list`, `pages_read_engagement`, and `pages_manage_ads`.
+6. Generate a **Page Access Token** for the Page that owns the lead form and paste it in the plugin.
+7. Subscribe the Page to the app (Webhooks → Page → Subscribe).
+
+### Security
+
+* Every POST is authenticated with Meta's `X-Hub-Signature-256` HMAC using the App Secret. The webhook rejects unsigned or tampered requests with HTTP 401.
+* If the App Secret is missing the webhook rejects all POSTs (HTTP 403) rather than accepting unauthenticated data.
+* The App Secret and Page Access Token are encrypted at rest with the same AES-256 helper used by the CRM connections.
+* Duplicate Meta events are ignored by `leadgen_id`; failed leads can be retried from the admin table.
+
+### Going live
+
+1. Configure the App Secret + Page Access Token.
+2. Press **Send Test Lead to Odoo** and confirm the lead appears in Odoo tagged `BETA TEST`.
+3. Press **Enable Meta Lead Sync** and submit a real Meta lead form.
+4. Review the lead in Odoo. When satisfied, press **Go Live (remove BETA tag)**.
+
+The local capture table (`wp_ucc_meta_leads`) keeps the raw Graph API answer, status, Odoo lead id and any error message, so nothing is lost if Odoo is temporarily unreachable.
+
+

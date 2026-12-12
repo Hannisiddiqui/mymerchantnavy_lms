@@ -11,8 +11,9 @@ use Illuminate\Support\Str;
 class TestAttempt extends Model
 {
     protected $fillable = [
-        'user_id', 'test_id', 'attempt_no', 'status', 'started_at', 'deadline_at', 'submitted_at',
-        'time_taken_seconds', 'correct', 'incorrect', 'skipped', 'score',
+        'user_id', 'test_id', 'attempt_no', 'status', 'timer_mode', 'allocated_minutes',
+        'started_at', 'deadline_at', 'submitted_at', 'time_taken_seconds',
+        'correct', 'incorrect', 'skipped', 'score',
     ];
 
     protected function casts(): array

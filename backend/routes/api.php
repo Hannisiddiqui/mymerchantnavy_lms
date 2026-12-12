@@ -6,10 +6,12 @@ use App\Http\Controllers\Api\V1\BatchController;
 use App\Http\Controllers\Api\V1\ContentController;
 use App\Http\Controllers\Api\V1\CourseController;
 use App\Http\Controllers\Api\V1\CustomPageController;
+use App\Http\Controllers\Api\V1\DoubtController;
 use App\Http\Controllers\Api\V1\NoteController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\PdfPageController;
 use App\Http\Controllers\Api\V1\PerformanceController;
+use App\Http\Controllers\Api\V1\PhoneValidationController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\QuestionReportController;
 use App\Http\Controllers\Api\V1\SupportController;
@@ -27,7 +29,8 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::prefix('v1')->group(function () {
-    // ---- Student Batches Store (PhysicsWallah-style) ----
+    // ---- Student Batches Store & Unified Razorpay Config ----
+    Route::get('payments/config', [BatchController::class, 'paymentConfig']);
     Route::get('batches/config', [BatchController::class, 'config']);
     Route::get('batches', [BatchController::class, 'index']);
     Route::get('batches/{slug}', [BatchController::class, 'show']);
@@ -41,8 +44,19 @@ Route::prefix('v1')->group(function () {
     Route::get('support/my-queries', [SupportController::class, 'myQueries']);
     Route::get('page-visibility', [SupportController::class, 'pageVisibility']);
     Route::post('support/query', [SupportController::class, 'sendQuery'])->middleware('throttle:6,1');
+    Route::post('support/chat', [SupportController::class, 'chat'])->middleware('throttle:30,1');
+
+    // ---- Beta Features & One-Click Approval (LMS & Admin) ----
+    Route::get('beta/status', [DoubtController::class, 'betaStatus']);
+    Route::post('beta/approve-doubts', [DoubtController::class, 'approveDoubts']);
+    Route::post('beta/toggle-doubts', [DoubtController::class, 'toggleDoubts']);
+
+    // ---- Phone Validation (WordPress Forms & Integrations) ----
+    Route::post('phone/validate', [PhoneValidationController::class, 'validatePhone'])->middleware('throttle:60,1');
+    Route::post('leads/maintenance-capture', [ProfileController::class, 'maintenanceLead'])->middleware('throttle:20,1');
 
     // ---- Login (public, rate-limited) ----
+    Route::get('auth/config', [AuthController::class, 'config']);
     Route::middleware('throttle:otp')->group(function () {
         Route::post('auth/otp/send', [AuthController::class, 'sendOtp']);
         Route::post('auth/otp/verify', [AuthController::class, 'verifyOtp']);
@@ -52,10 +66,19 @@ Route::prefix('v1')->group(function () {
     // ---- WordPress link (docs/WORDPRESS.md): signed messages from the shop, and the one-time sign-in link ----
     Route::post('auth/sso', [WordPressController::class, 'sso'])->middleware('throttle:otp');
     Route::prefix('integrations/wordpress')->middleware([VerifyWordPressSignature::class, 'throttle:120,1'])->group(function () {
+        Route::match(['get', 'post'], 'config', [WordPressController::class, 'syncConfig']);
         Route::post('student', [WordPressController::class, 'student']);
         Route::post('enroll', [WordPressController::class, 'enroll']);
         Route::post('check', [WordPressController::class, 'check']);
         Route::post('quote', [WordPressController::class, 'quote']);
+
+        // Unified Hub: Phone OTP -> Smart Funnel Lookup -> Drop-off Sync & Recovery
+        Route::post('otp/send', [WordPressController::class, 'sendPhoneOtp']);
+        Route::post('otp/verify', [WordPressController::class, 'verifyPhoneOtp']);
+        Route::post('funnel/stage', [WordPressController::class, 'recordFunnelStage']);
+        Route::post('hub/students', [WordPressController::class, 'hubStudents']);
+        Route::post('hub/student/update', [WordPressController::class, 'hubUpdateStudent']);
+        Route::post('hub/reminder', [WordPressController::class, 'hubSendReminder']);
     });
 
     // ---- Protected PDF page images: signed, expiring link (an <img> tag can't send the login token) ----
@@ -66,7 +89,9 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['auth:sanctum', \App\Http\Middleware\EnforceStudentTwoFactor::class, 'throttle:api'])->group(function () {
         Route::post('auth/logout', [AuthController::class, 'logout']);
 
-        // Profile & devices
+        // Profile & devices & in-app purchases
+        Route::post('batches/{slug}/razorpay/order', [BatchController::class, 'createRazorpayOrder'])->middleware('throttle:20,1');
+        Route::post('batches/{slug}/razorpay/verify', [BatchController::class, 'verifyRazorpayOrder'])->middleware('throttle:20,1');
         Route::get('me', [ProfileController::class, 'show']);
         Route::put('me', [ProfileController::class, 'update']);
         Route::get('me/two-factor', [TwoFactorController::class, 'status']);
@@ -105,6 +130,15 @@ Route::prefix('v1')->group(function () {
         // Results and the performance dashboard
         Route::get('results', [AttemptController::class, 'index']);
         Route::get('performance', [PerformanceController::class, 'show']);
+
+        // Doubts (Beta toggleable)
+        Route::prefix('doubts')->group(function () {
+            Route::get('meta', [DoubtController::class, 'meta']);
+            Route::get('/', [DoubtController::class, 'index']);
+            Route::post('/', [DoubtController::class, 'store'])->middleware('throttle:20,1');
+            Route::get('{id}', [DoubtController::class, 'show'])->whereNumber('id');
+            Route::post('{id}/reply', [DoubtController::class, 'reply'])->whereNumber('id')->middleware('throttle:30,1');
+        });
 
         // Notifications
         Route::get('notifications', [NotificationController::class, 'index']);

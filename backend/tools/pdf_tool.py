@@ -25,6 +25,13 @@ import re
 import sys
 import unicodedata
 
+for _venv_sp in (
+    "/home/u563028037/lms-venv/lib/python3.11/site-packages",
+    "/opt/lms-venv/lib/python3.11/site-packages",
+):
+    if os.path.isdir(_venv_sp) and _venv_sp not in sys.path:
+        sys.path.insert(0, _venv_sp)
+
 try:
     import fitz  # PyMuPDF
 except ImportError:
@@ -390,12 +397,91 @@ def cmd_split(args):
     out({"pages": last - first + 1})
 
 
+def cmd_topics(args):
+    doc = fitz.open(args.pdf)
+    topics = []
+    seen = set()
+
+    skip_exact = {
+        "contents", "table of contents", "how to use this guide", "glossary",
+        "shortcuts", "formula sheet", "using the formulas", "quick revision summary",
+        "try it yourself", "clearing the confusions", "methods by question type",
+        "coverage check", "coverage", "syllabus coverage", "coverage checklist",
+        "answer key", "answers", "solutions", "practice test", "practice questions",
+        "mock test", "quick notes", "summary", "appendix", "references",
+        "learning objectives", "exam weightage", "checklist", "revision checklist",
+        "self check", "diagnostic", "index", "preface",
+    }
+
+    def add_topic(raw):
+        cleaned = re.sub(r"[\s.]{3,}\d+\s*$", "", raw).strip()
+        cleaned = re.sub(r"\s{2,}", " ", cleaned)
+        if not cleaned or len(cleaned) < 3 or len(cleaned) > 140:
+            return
+        low = cleaned.lower()
+        low_no_num = re.sub(r"^\d+(?:\.\d+)*\.?\s+", "", low).strip()
+        if (
+            low in skip_exact
+            or low_no_num in skip_exact
+            or "coverage check" in low
+            or low.startswith("page ")
+            or "mymerchantnavy" in low
+        ):
+            return
+        if low not in seen:
+            seen.add(low)
+            topics.append(cleaned)
+
+    # 1. Try PDF outline / bookmarks (TOC)
+    toc = doc.get_toc() or []
+    for level, title, _page in toc:
+        if 1 <= level <= 3:
+            add_topic(title)
+
+    # 2. Scan first 5 pages for a Contents block (e.g. "1.1 What is...", "1. The particles...", "Group 1: ...", "1  Fractions")
+    if not topics:
+        in_contents = False
+        for i in range(min(5, len(doc))):
+            text = doc[i].get_text("text") or ""
+            for line in text.splitlines():
+                t = line.strip()
+                if not t:
+                    continue
+                if re.match(r"^(table of\s+)?contents$", t, re.I):
+                    in_contents = True
+                    continue
+                if in_contents:
+                    if re.match(r"^page\s+\d+(\s+of\s+\d+)?$", t, re.I) or re.match(r"^\d+$", t) or re.match(r"^[.\s]+$", t):
+                        continue
+                    # Stop if we reached the main body after Contents (e.g. "1. The particles..." repeated with NCERT: below)
+                    if re.match(r"^(\d+(?:\.\d+)*\.?\s+\S|group\s+\d+:)", t, re.I):
+                        add_topic(t)
+
+    # 3. Fallback: scan large bold headings across first 15 pages
+    if not topics:
+        for i in range(min(15, len(doc))):
+            d = doc[i].get_text("dict")
+            for b in d.get("blocks", []):
+                for l in b.get("lines", []):
+                    spans = l.get("spans", [])
+                    if not spans:
+                        continue
+                    txt = "".join(s.get("text", "") for s in spans).strip()
+                    max_size = max((s.get("size", 0) for s in spans), default=0)
+                    is_bold = any((s.get("flags", 0) & 16) or "bold" in (s.get("font", "").lower()) for s in spans)
+                    if is_bold and 13 <= max_size <= 24 and re.match(r"^(\d+(\.\d+)*\s+|group\s+\d+:|[A-Z])", txt):
+                        add_topic(txt)
+
+    out({"topics": topics[:60]})
+
+
 def main():
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("extract"); p.add_argument("pdf"); p.set_defaults(fn=cmd_extract)
     p = sub.add_parser("render"); p.add_argument("pdf"); p.add_argument("out_dir"); p.add_argument("--dpi", type=int, default=110); p.set_defaults(fn=cmd_render)
     p = sub.add_parser("split"); p.add_argument("pdf"); p.add_argument("out_pdf"); p.add_argument("first", type=int); p.add_argument("last", type=int); p.set_defaults(fn=cmd_split)
+    p = sub.add_parser("topics"); p.add_argument("pdf"); p.set_defaults(fn=cmd_topics)
     args = parser.parse_args()
     args.fn(args)
 

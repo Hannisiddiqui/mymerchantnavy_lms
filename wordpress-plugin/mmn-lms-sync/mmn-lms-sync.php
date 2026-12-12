@@ -365,6 +365,26 @@ function mmn_lms_settings_page()
             <?php submit_button(); ?>
         </form>
         <hr>
+        <div style="background:#f8fafc;border:1px solid #cbd5e1;border-left:4px solid #2563eb;border-radius:8px;padding:18px 22px;margin:18px 0;max-width:860px;">
+            <h2 style="margin-top:0;color:#0f172a;">How to Create &amp; Connect a New Pass (Easy Step-by-Step Guide)</h2>
+            <p style="color:#475569;margin-bottom:12px;">Follow these 4 simple steps whenever you launch a new Course Pass or Mock Test Pass — no coding required:</p>
+            <ol style="margin:0 0 12px 20px;line-height:1.8;color:#1e293b;">
+                <li><strong>Create the Course in LMS Admin</strong> (<code>api.mymerchantnavy.com/admin</code>):<br>
+                    Go to <strong>Courses</strong>, create or open the course, and type a short unique ID in <strong>WordPress Product ID</strong> (for example: <code>imu-cet-mock-2027-pass</code>).</li>
+                <li><strong>Add the Pass &amp; Price in &ldquo;Courses for sale&rdquo; above</strong>:<br>
+                    Add one new line in the <em>Courses for sale</em> box using this exact format:<br>
+                    <code>product-id | Pass Name | Price in INR</code><br>
+                    Example: <code>imu-cet-mock-2027-pass | IMU CET Mock Tests 2027 | 1499</code> &rarr; then click <strong>Save Changes</strong>.</li>
+                <li><strong>Add the Buy Button on Your WordPress / Elementor Page</strong>:<br>
+                    Paste either a shortcode or a button with the matching <code>data-product</code>:<br>
+                    &bull; Shortcode: <code>[mmn_buy product="imu-cet-mock-2027-pass" text="Get Mock Pass &rarr;"]</code><br>
+                    &bull; HTML Button: <code>&lt;button type="button" class="cta-btn mmn-buy" data-product="imu-cet-mock-2027-pass"&gt;Get Mock Pass &rarr;&lt;/button&gt;</code></li>
+                <li><strong>What Happens Automatically When a Student Clicks Buy</strong>:<br>
+                    The student verifies their details, Razorpay Checkout opens for the exact price you set above, and after payment the student is automatically enrolled in the linked LMS course, assigned their <code>MMN</code> Student ID, and redirected straight into the LMS.</li>
+            </ol>
+            <p style="margin:0;font-size:12.5px;color:#64748b;"><strong>Tip:</strong> Make sure the <em>product-id</em> matches in all 3 places (LMS Course &rarr; <em>Courses for sale</em> above &rarr; Page button <code>data-product</code>).</p>
+        </div>
+        <hr>
         <h2>Test the connection</h2>
         <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
             <input type="hidden" name="action" value="mmn_lms_test"><?php wp_nonce_field('mmn_lms_test'); submit_button('Send my own account to the LMS', 'secondary'); ?>

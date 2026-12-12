@@ -27,13 +27,11 @@ class UpdateProfileRequest extends FormRequest
             'nickname' => ['required', 'string', 'max:50'],
             'targetExam' => ['required', 'string', 'max:100'],
             'attemptYear' => ['required', 'integer', 'between:'.now()->year.','.(now()->year + 5)],
+            'email' => ['required', 'email', 'max:150', new \App\Rules\NotDisposableEmail(), Rule::unique('users', 'email')->ignore($this->user()->id)],
+            'phone' => ['required', 'regex:/^[6-9]\d{9}$/', Rule::unique('users', 'phone')->ignore($this->user()->id)],
         ];
 
-        // Email login: the email is the verified login and cannot be changed here (any value sent is ignored);
-        // the mobile number is compulsory. Phone login: the other way round.
-        return $common + (config('lms.login_method') === 'phone'
-            ? ['email' => ['required', 'email', 'max:150', new \App\Rules\NotDisposableEmail()]]
-            : ['phone' => ['required', 'regex:/^[6-9]\d{9}$/', Rule::unique('users', 'phone')->ignore($this->user()->id)]]);
+        return $common;
     }
 
     public function messages(): array

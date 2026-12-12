@@ -338,6 +338,154 @@
         $('.ucc-acc-head').on('click', function () {
             $(this).next('.ucc-acc-body').slideToggle(200);
         });
+
+        // 16. Validation Settings Form Submit
+        $('#ucc_remote_phone_enabled').on('change', function () {
+            if ($(this).is(':checked')) {
+                $('#ucc-remote-phone-fields').css('opacity', '1');
+            } else {
+                $('#ucc-remote-phone-fields').css('opacity', '0.6');
+            }
+        });
+
+        $('#ucc-form-validation-settings').on('submit', function (e) {
+            e.preventDefault();
+            var $msg = $('#ucc-val-settings-msg');
+            $msg.css('color', '#64748b').text('Saving settings...');
+
+            var data = {
+                action: 'ucc_save_validation_settings',
+                nonce: uccAdmin.nonce,
+                enable_phone: $('input[name="enable_phone"]').is(':checked') ? 'yes' : 'no',
+                enable_city: $('input[name="enable_city"]').is(':checked') ? 'yes' : 'no',
+                enable_name: $('input[name="enable_name"]').is(':checked') ? 'yes' : 'no',
+                remote_phone_enabled: $('#ucc_remote_phone_enabled').is(':checked') ? 'yes' : 'no',
+                remote_phone_provider: $('#ucc_remote_phone_provider').val(),
+                remote_phone_endpoint: $('input[name="remote_phone_endpoint"]').val(),
+                remote_phone_api_key: $('input[name="remote_phone_api_key"]').val(),
+                remote_phone_on_failure: $('select[name="remote_phone_on_failure"]').val()
+            };
+
+            $.post(uccAdmin.ajaxurl, data, function (res) {
+                if (res && res.success) {
+                    $msg.css('color', '#16a34a').text('✓ Settings saved successfully!');
+                    setTimeout(function () { $msg.fadeOut(400, function() { $(this).text('').show(); }); }, 3000);
+                } else {
+                    $msg.css('color', '#dc2626').text('Error saving settings: ' + ((res && res.data && res.data.message) || 'Unknown error.'));
+                }
+            }).fail(function () {
+                $msg.css('color', '#dc2626').text('Network error while saving settings.');
+            });
+        });
+
+        // 17. Live Phone Number Tester
+        $('#ucc-btn-test-phone-api').on('click', function () {
+            var phone = $.trim($('#ucc-test-phone-input').val());
+            var $out = $('#ucc-phone-test-output');
+            if (!phone) {
+                alert('Please enter a 10-digit phone number to test.');
+                return;
+            }
+
+            var $btn = $(this);
+            $btn.prop('disabled', true).text('Testing...');
+            $out.show().html('<p style="margin:0;color:#64748b;">Testing number <strong>' + phone + '</strong>...</p>');
+
+            $.post(uccAdmin.ajaxurl, {
+                action: 'ucc_test_phone_api',
+                nonce: uccAdmin.nonce,
+                phone: phone
+            }, function (res) {
+                $btn.prop('disabled', false).text('Test Phone Number');
+                if (res && res.success) {
+                    var d = res.data;
+                    var html = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">';
+                    html += '<strong style="font-size:14px;color:' + (d.local_valid ? '#16a34a' : '#dc2626') + ';">';
+                    html += (d.local_valid ? '✓ Local Structure: VALID' : '✗ Local Structure: INVALID (' + d.local_message + ')');
+                    html += '</strong>';
+                    html += '<span style="font-size:12px;color:#64748b;">Remote API: ' + (d.remote_enabled ? 'ENABLED' : 'DISABLED') + '</span>';
+                    html += '</div>';
+
+                    if (d.remote_enabled && d.remote_result) {
+                        html += '<div style="margin-top:8px;padding-top:8px;border-top:1px solid #e2e8f0;">';
+                        html += '<strong style="color:' + (d.remote_result.valid ? '#16a34a' : '#dc2626') + ';">';
+                        html += 'Remote API Result: ' + (d.remote_result.valid ? 'VALID' : 'INVALID (' + (d.remote_result.message || '') + ')');
+                        html += '</strong>';
+                        if (d.remote_result.details) {
+                            html += '<pre style="margin-top:8px;background:#0f172a;color:#38bdf8;padding:8px 12px;border-radius:6px;font-size:11px;">' + JSON.stringify(d.remote_result.details, null, 2) + '</pre>';
+                        }
+                        html += '</div>';
+                    }
+
+                    $out.html(html);
+                } else {
+                    $out.html('<p style="margin:0;color:#dc2626;">Error: ' + ((res && res.data && res.data.message) || 'Unknown error.') + '</p>');
+                }
+            }).fail(function () {
+                $btn.prop('disabled', false).text('Test Phone Number');
+                $out.html('<p style="margin:0;color:#dc2626;">Network request failed.</p>');
+            });
+        });
+
+        // -------------------------------------------------------------------------
+        // ⚡ Quick Connect & Reconnect Odoo CRM Database
+        // -------------------------------------------------------------------------
+        $('#ucc-btn-toggle-odoo-guide').on('click', function () {
+            $('#ucc-odoo-guide-box').slideToggle(200);
+        });
+
+        $('#ucc-quick-odoo-btn').on('click', function () {
+            var db = $('#ucc-quick-odoo-db').val().trim();
+            var email = $('#ucc-quick-odoo-email').val().trim();
+            var key = $('#ucc-quick-odoo-key').val().trim();
+            var $btn = $(this);
+            var $res = $('#ucc-quick-odoo-result');
+
+            if (!db) {
+                alert('Please enter your Odoo database name or subdomain.');
+                $('#ucc-quick-odoo-db').focus();
+                return;
+            }
+
+            $btn.prop('disabled', true).text('Connecting...');
+            $res.hide();
+
+            $.post(uccAdmin.ajaxurl, {
+                action: 'ucc_quick_save_odoo',
+                nonce: uccAdmin.nonce,
+                database: db,
+                username: email,
+                api_key: key
+            }, function (resp) {
+                $btn.prop('disabled', false).text('⚡ Connect Database');
+                if (resp && resp.success) {
+                    $res.css({
+                        background: '#f0fdf4',
+                        border: '1px solid #bbf7d0',
+                        color: '#166534',
+                        display: 'block'
+                    }).html('<strong>' + (resp.data.message || 'Connected successfully!') + '</strong><br><small style="color:#15803d;">All CF7 forms (8612 &amp; 8795) are now synchronized to ' + resp.data.endpoint + '</small>');
+                    setTimeout(function () {
+                        location.reload();
+                    }, 2200);
+                } else {
+                    $res.css({
+                        background: '#fef2f2',
+                        border: '1px solid #fecaca',
+                        color: '#991b1b',
+                        display: 'block'
+                    }).html('<strong>❌ Connection Error:</strong> ' + ((resp && resp.data && resp.data.message) || 'Failed to connect.'));
+                }
+            }).fail(function () {
+                $btn.prop('disabled', false).text('⚡ Connect Database');
+                $res.css({
+                    background: '#fef2f2',
+                    border: '1px solid #fecaca',
+                    color: '#991b1b',
+                    display: 'block'
+                }).html('<strong>❌ Network Error:</strong> Server did not respond.');
+            });
+        });
     });
 })(jQuery);
 

@@ -10,6 +10,7 @@ use App\Filament\Support\ContentForm;
 use App\Models\Chapter;
 use App\Models\ChapterContent;
 use App\Models\CurriculumItem;
+use App\Models\MockTestFolder;
 use App\Models\Subject;
 use App\Models\Test;
 use App\Services\Courses\CourseOutline;
@@ -117,6 +118,10 @@ class ManageCurriculum extends Page
             $this->subjectAction(),
             $this->chapterAction(),
             $this->mockTestAction(),
+            $this->mockTestFolderAction(),
+            $this->addTestToFolderAction(),
+            $this->moveTestToFolderAction(),
+            $this->addExistingTestsToFolderAction(),
             $this->moveContentAction(),
         ];
     }
@@ -1121,6 +1126,149 @@ class ManageCurriculum extends Page
             ->action(fn (array $data, array $arguments) => $this->outline()->moveContent($this->findContent($arguments['id']), $this->findChapter($data['chapter_id'])));
     }
 
+    public function mockTestFolderAction(): Action
+    {
+        return Action::make('mockTestFolder')
+            ->modalHeading(fn (array $arguments) => isset($arguments['id']) ? 'Edit Mock Test Folder' : 'Create Mock Test Folder')
+            ->modalDescription('Organize mock tests into named folders (e.g. “Maths Mock Tests”, “Full Length Mock Tests”) so students can view them neatly grouped.')
+            ->modalWidth('lg')
+            ->modalSubmitActionLabel(fn (array $arguments) => isset($arguments['id']) ? 'Save Folder' : 'Create Folder')
+            ->schema([
+                TextInput::make('title')
+                    ->label('Folder Title')
+                    ->placeholder('e.g. Maths Mock Tests, Physics Tests, Full Length Mock Series')
+                    ->required()
+                    ->maxLength(150)
+                    ->autofocus(),
+                Textarea::make('description')
+                    ->label('Folder Description (Optional)')
+                    ->placeholder('Brief note for students about what tests this folder contains')
+                    ->rows(2),
+            ])
+            ->fillForm(fn (array $arguments) => isset($arguments['id']) ? $this->findMockTestFolder((int) $arguments['id'])->only(['title', 'description']) : [])
+            ->action(function (array $data, array $arguments) {
+                if (isset($arguments['id'])) {
+                    $this->outline()->updateMockTestFolder($this->findMockTestFolder((int) $arguments['id']), $data);
+                    Notification::make()->title('Mock test folder updated')->success()->send();
+
+                    return;
+                }
+                $folder = $this->outline()->addMockTestFolder($this->getRecord(), $data['title'], $data['description'] ?? null, $arguments['after'] ?? null);
+                Notification::make()->title("Folder “{$folder->title}” created. You can now add mock tests into it.")->success()->send();
+            });
+    }
+
+    public function addTestToFolderAction(): Action
+    {
+        $courseId = $this->getRecord()->id;
+
+        return Action::make('addTestToFolder')
+            ->modalHeading(function (array $arguments) {
+                $folder = isset($arguments['folder']) ? $this->findMockTestFolder((int) $arguments['folder']) : null;
+
+                return $folder ? "Add Mock Test to “{$folder->title}”" : 'Add Mock Test to Folder';
+            })
+            ->modalWidth('2xl')
+            ->modalSubmitActionLabel('Add to Folder')
+            ->schema(ContentForm::testPicker($courseId, TestKind::Mock))
+            ->action(function (array $data, array $arguments) use ($courseId) {
+                if (empty($arguments['folder'])) {
+                    throw new \Exception('No folder specified.');
+                }
+                $folder = $this->findMockTestFolder((int) $arguments['folder']);
+                $test = ContentForm::resolveTest($data, $courseId, TestKind::Mock);
+                $this->outline()->addTestToFolder($folder, $test);
+                Notification::make()->title("Added “{$test->title}” to “{$folder->title}”")->success()->send();
+            });
+    }
+
+    public function moveTestToFolderAction(): Action
+    {
+        $course = $this->getRecord();
+
+        return Action::make('moveTestToFolder')
+            ->modalHeading('Move Mock Test to Folder')
+            ->modalDescription('Choose which folder this mock test should be placed in, or select None to keep it standalone.')
+            ->modalSubmitActionLabel('Move Test')
+            ->schema([
+                Select::make('folder_id')
+                    ->label('Destination Folder')
+                    ->options(function () use ($course) {
+                        $folders = MockTestFolder::where('course_id', $course->id)->pluck('title', 'id')->all();
+                        return [
+                            0 => '— Standalone (On Course Page, Outside Folders) —',
+                            ...$folders,
+                        ];
+                    })
+                    ->default(function (array $arguments) {
+                        if (! empty($arguments['testId'])) {
+                            $test = Test::find((int) $arguments['testId']);
+                            return $test?->mock_test_folder_id ?? 0;
+                        }
+                        return 0;
+                    })
+                    ->required(),
+            ])
+            ->action(function (array $data, array $arguments) use ($course) {
+                $testId = (int) ($arguments['testId'] ?? 0);
+                $test = Test::where('course_id', $course->id)->findOrFail($testId);
+                $targetFolderId = (int) ($data['folder_id'] ?? 0);
+
+                if ($targetFolderId > 0) {
+                    $folder = $this->findMockTestFolder($targetFolderId);
+                    $this->outline()->addTestToFolder($folder, $test);
+                    Notification::make()->title("Moved “{$test->title}” into “{$folder->title}”")->success()->send();
+                } else {
+                    $this->outline()->removeTestFromFolder($test);
+                    Notification::make()->title("Moved “{$test->title}” to standalone course list")->success()->send();
+                }
+            });
+    }
+
+    public function addExistingTestsToFolderAction(): Action
+    {
+        $course = $this->getRecord();
+
+        return Action::make('addExistingTestsToFolder')
+            ->modalHeading(function (array $arguments) {
+                $folder = isset($arguments['folder']) ? $this->findMockTestFolder((int) $arguments['folder']) : null;
+                return $folder ? "Select Mock Tests to Put in “{$folder->title}”" : 'Add Mock Tests to Folder';
+            })
+            ->modalDescription('Select one or more mock tests from this course to move them directly into this folder.')
+            ->modalSubmitActionLabel('Move Selected Tests into Folder')
+            ->schema([
+                Select::make('test_ids')
+                    ->label('Select Mock Tests')
+                    ->multiple()
+                    ->searchable()
+                    ->preload()
+                    ->options(function (array $arguments) use ($course) {
+                        $folderId = (int) ($arguments['folder'] ?? 0);
+                        return Test::where('course_id', $course->id)
+                            ->where('kind', TestKind::Mock)
+                            ->where(function ($q) use ($folderId) {
+                                $q->whereNull('mock_test_folder_id')
+                                  ->orWhere('mock_test_folder_id', '!=', $folderId);
+                            })
+                            ->orderBy('title')
+                            ->pluck('title', 'id');
+                    })
+                    ->required()
+                    ->helperText('You can choose multiple mock tests to move them all in 1 click.'),
+            ])
+            ->action(function (array $data, array $arguments) {
+                if (empty($arguments['folder'])) {
+                    throw new \Exception('No folder specified.');
+                }
+                $folder = $this->findMockTestFolder((int) $arguments['folder']);
+                $testIds = (array) ($data['test_ids'] ?? []);
+                if (! empty($testIds)) {
+                    $this->outline()->addMultipleTestsToFolder($folder, $testIds);
+                    Notification::make()->title('Moved ' . count($testIds) . " mock tests into “{$folder->title}”")->success()->send();
+                }
+            });
+    }
+
     // ------------------------------------------------------------------
     // Inline actions (wire:click in the Blade view)
     // ------------------------------------------------------------------
@@ -1179,6 +1327,54 @@ class ManageCurriculum extends Page
     public function arrangeContents(int $chapterId, array $ids): void
     {
         $this->outline()->arrangeContents($this->findChapter($chapterId), array_map(fn ($id) => (int) str_replace('content-', '', $id), $ids));
+    }
+
+    public function deleteMockTestFolder(int $id): void
+    {
+        $this->outline()->deleteMockTestFolder($this->findMockTestFolder($id));
+        Notification::make()->title('Mock test folder deleted')->success()->send();
+    }
+
+    public function removeTestFromFolder(int $testId): void
+    {
+        $test = Test::where('course_id', $this->getRecord()->id)->findOrFail($testId);
+        $this->outline()->removeTestFromFolder($test);
+        Notification::make()->title('Mock test moved back to standalone course list')->success()->send();
+    }
+
+    public function arrangeFolderTests(int $folderId, array $ids): void
+    {
+        if ($folderId === 0) {
+            foreach ($ids as $id) {
+                $testId = (int) str_replace('test-', '', $id);
+                $test = Test::where('course_id', $this->getRecord()->id)->find($testId);
+                if ($test && $test->mock_test_folder_id !== null) {
+                    $this->outline()->removeTestFromFolder($test);
+                }
+            }
+            return;
+        }
+
+        $folder = $this->findMockTestFolder($folderId);
+        $this->outline()->reorderFolderTests($folder, array_map(fn ($id) => (int) str_replace('test-', '', $id), $ids));
+    }
+
+    public function moveTestToFolder(int $testId, int $folderId): void
+    {
+        $test = Test::where('course_id', $this->getRecord()->id)->findOrFail($testId);
+        if ($folderId > 0) {
+            $folder = $this->findMockTestFolder($folderId);
+            $this->outline()->addTestToFolder($folder, $test);
+            Notification::make()->title("Moved “{$test->title}” into folder “{$folder->title}”")->success()->send();
+        } else {
+            $this->outline()->removeTestFromFolder($test);
+            Notification::make()->title("Moved “{$test->title}” to standalone list")->success()->send();
+        }
+    }
+
+    private function findMockTestFolder(int $id): MockTestFolder
+    {
+        return MockTestFolder::where('course_id', $this->getRecord()->id)->findOrFail($id);
     }
 
     // ------------------------------------------------------------------

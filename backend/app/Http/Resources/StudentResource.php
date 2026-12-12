@@ -12,6 +12,7 @@ class StudentResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'studentId' => $this->student_code,
             'phone' => $this->phone ?? '',
             'name' => $this->name ?? '',
             'nickname' => $this->nickname ?? '',
@@ -20,6 +21,7 @@ class StudentResource extends JsonResource
             'targetExam' => $this->target_exam ?? '',
             'attemptYear' => $this->attempt_year ?? 0,
             'profileCompleted' => $this->profile_completed_at !== null && filled($this->name),
+            'hasCourses' => $this->enrollments()->exists(),
             'isPreview' => (bool) ($this->is_preview || str_contains($this->email ?? '', '@preview.')),
         ];
     }

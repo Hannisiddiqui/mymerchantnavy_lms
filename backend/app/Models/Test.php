@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 /** A practice test (inside a chapter) or a mock test (in the course curriculum). */
 class Test extends Model
 {
-    protected $fillable = ['course_id', 'title', 'kind', 'duration_minutes', 'marks_correct', 'marks_wrong', 'instructions', 'is_published'];
+    protected $fillable = ['course_id', 'mock_test_folder_id', 'folder_position', 'title', 'kind', 'duration_minutes', 'marks_correct', 'marks_wrong', 'instructions', 'is_published'];
 
     protected function casts(): array
     {
@@ -51,6 +51,11 @@ class Test extends Model
     public function course(): BelongsTo
     {
         return $this->belongsTo(Course::class);
+    }
+
+    public function mockTestFolder(): BelongsTo
+    {
+        return $this->belongsTo(MockTestFolder::class, 'mock_test_folder_id');
     }
 
     public function questions(): BelongsToMany

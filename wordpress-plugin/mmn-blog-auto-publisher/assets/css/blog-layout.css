@@ -1,0 +1,947 @@
+/* ==========================================================================
+   MMN Blog Post Typography & Precision Spacing Engine (v1.4.1)
+   Focus: Paragraph spacing, Heading breathing room, Bullet styling, Clean colors
+   Keeps ONLY user's native Elementor TOC visible
+   ========================================================================== */
+
+/* 1. Base Typography for Post Content */
+.elementor-widget-text-editor,
+.elementor-widget-text-editor .elementor-widget-container,
+.single-post .entry-content,
+.mmn-article-body {
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 16.5px !important;
+  line-height: 1.82 !important;
+  color: #334155 !important;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 2. Paragraph Spacing & Breathing Room */
+.elementor-widget-text-editor p,
+.single-post .entry-content p,
+.mmn-article-body p {
+  margin-top: 0 !important;
+  margin-bottom: 22px !important; /* Proper spacing after text / paragraph */
+  line-height: 1.82 !important;
+  color: #334155 !important;
+  font-size: 16.5px !important;
+}
+
+.elementor-widget-text-editor p:last-child,
+.single-post .entry-content p:last-child,
+.mmn-article-body p:last-child {
+  margin-bottom: 0 !important;
+}
+
+/* 3. Heading Spacing (Proper space when new heading starts) */
+.elementor-widget-text-editor h2,
+.single-post .entry-content h2,
+.mmn-article-body h2 {
+  color: #0B1F4A !important;
+  font-size: 25px !important;
+  font-weight: 700 !important;
+  line-height: 1.35 !important;
+  margin-top: 42px !important;    /* Ample space before new heading starts */
+  margin-bottom: 16px !important; /* Space after heading */
+  display: block !important;
+  clear: both !important;
+}
+
+.elementor-widget-text-editor h2 b,
+.elementor-widget-text-editor h2 strong,
+.mmn-article-body h2 b,
+.mmn-article-body h2 strong {
+  color: #0B1F4A !important;
+  font-weight: 700 !important;
+}
+
+.elementor-widget-text-editor h3,
+.single-post .entry-content h3,
+.mmn-article-body h3 {
+  color: #0B1F4A !important;
+  font-size: 20px !important;
+  font-weight: 700 !important;
+  line-height: 1.4 !important;
+  margin-top: 32px !important;    /* Clean space before H3 */
+  margin-bottom: 14px !important;
+  display: block !important;
+  clear: both !important;
+}
+
+.elementor-widget-text-editor h3 b,
+.elementor-widget-text-editor h3 strong,
+.mmn-article-body h3 b,
+.mmn-article-body h3 strong {
+  color: #0B1F4A !important;
+  font-weight: 700 !important;
+}
+
+.elementor-widget-text-editor h4,
+.single-post .entry-content h4,
+.mmn-article-body h4 {
+  color: #1e3a8a !important;
+  font-size: 18px !important;
+  font-weight: 600 !important;
+  margin-top: 26px !important;
+  margin-bottom: 12px !important;
+  display: block !important;
+}
+
+/* 4. Bullet Points & Lists (Properly setup) */
+.elementor-widget-text-editor ul:not(.elementor-toc__list),
+.single-post .entry-content ul:not(.elementor-toc__list),
+.mmn-article-body ul:not(.elementor-toc__list) {
+  list-style: disc outside !important;
+  margin: 18px 0 26px 0 !important;
+  padding-left: 28px !important;
+}
+
+.elementor-widget-text-editor ol,
+.single-post .entry-content ol,
+.mmn-article-body ol {
+  list-style: decimal outside !important;
+  margin: 18px 0 26px 0 !important;
+  padding-left: 28px !important;
+}
+
+.elementor-widget-text-editor ul:not(.elementor-toc__list) li,
+.elementor-widget-text-editor ol li,
+.single-post .entry-content ul:not(.elementor-toc__list) li,
+.single-post .entry-content ol li,
+.mmn-article-body ul:not(.elementor-toc__list) li,
+.mmn-article-body ol li {
+  margin-bottom: 12px !important; /* Spacing between bullet points */
+  line-height: 1.78 !important;
+  color: #334155 !important;
+  font-size: 16.5px !important;
+  padding-left: 4px !important;
+}
+
+.elementor-widget-text-editor ul:not(.elementor-toc__list) li:last-child,
+.elementor-widget-text-editor ol li:last-child,
+.mmn-article-body ul:not(.elementor-toc__list) li:last-child,
+.mmn-article-body ol li:last-child {
+  margin-bottom: 0 !important;
+}
+
+.elementor-widget-text-editor ul:not(.elementor-toc__list) li::marker,
+.mmn-article-body ul:not(.elementor-toc__list) li::marker {
+  color: #0B1F4A !important;
+  font-size: 1.15em !important;
+}
+
+.elementor-widget-text-editor ol li::marker,
+.mmn-article-body ol li::marker {
+  color: #0B1F4A !important;
+  font-weight: 700 !important;
+}
+
+/* 5. Bold & Strong Emphasis */
+.elementor-widget-text-editor b,
+.elementor-widget-text-editor strong,
+.mmn-article-body b,
+.mmn-article-body strong {
+  color: #0B1F4A !important;
+  font-weight: 700 !important;
+}
+
+/* 6. Contextual Hyperlinks */
+.elementor-widget-text-editor a:not(.elementor-toc__list-item-text),
+.mmn-article-body a:not(.elementor-toc__list-item-text) {
+  color: #0284c7 !important;
+  font-weight: 600 !important;
+  text-decoration: underline !important;
+  text-decoration-color: #93c5fd !important;
+  text-underline-offset: 3px !important;
+  transition: all 0.15s ease !important;
+}
+
+.elementor-widget-text-editor a:not(.elementor-toc__list-item-text):hover,
+.mmn-article-body a:not(.elementor-toc__list-item-text):hover {
+  color: #0B1F4A !important;
+  text-decoration-color: #0B1F4A !important;
+}
+
+/* 7. Hide any plugin-injected custom TOC box or CTA card (keeps ONLY user's native Elementor TOC) */
+.mmn-toc-box,
+.mmn-course-cta-card {
+  display: none !important;
+}
+
+/* 8. Mobile Responsiveness */
+@media (max-width: 768px) {
+  .elementor-widget-text-editor p,
+  .mmn-article-body p {
+    font-size: 15.5px !important;
+    margin-bottom: 18px !important;
+  }
+
+  .elementor-widget-text-editor h2,
+  .mmn-article-body h2 {
+    font-size: 22px !important;
+    margin-top: 34px !important;
+    margin-bottom: 14px !important;
+  }
+
+  .elementor-widget-text-editor h3,
+  .mmn-article-body h3 {
+    font-size: 19px !important;
+    margin-top: 26px !important;
+    margin-bottom: 12px !important;
+  }
+
+  .elementor-widget-text-editor ul:not(.elementor-toc__list),
+  .mmn-article-body ul:not(.elementor-toc__list) {
+    padding-left: 22px !important;
+  }
+
+  .elementor-widget-text-editor ul:not(.elementor-toc__list) li,
+  .mmn-article-body ul:not(.elementor-toc__list) li {
+    font-size: 15.5px !important;
+    margin-bottom: 10px !important;
+  }
+}
+
+
+/* ==========================================================================
+   9. Modern Responsive Comparison & Data Tables (Single Posts)
+   ========================================================================== */
+
+.mmn-table-responsive {
+  width: 100% !important;
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  margin: 32px 0 36px 0 !important;
+  border-radius: 12px !important;
+  box-shadow: 0 4px 16px rgba(11, 31, 74, 0.05), 0 1px 3px rgba(0, 0, 0, 0.04) !important;
+  border: 1px solid #cbd5e1 !important;
+  background: #ffffff !important;
+}
+
+/* Base Table Styling */
+.elementor-widget-text-editor table,
+.single-post .entry-content table,
+.mmn-article-body table,
+table.mmn-table {
+  width: 100% !important;
+  border-collapse: collapse !important;
+  border-spacing: 0 !important;
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 14.5px !important;
+  line-height: 1.6 !important;
+  color: #334155 !important;
+  background: #ffffff !important;
+  margin: 0 !important;
+}
+
+/* Header Row (thead or first tr) */
+.elementor-widget-text-editor table thead tr,
+.elementor-widget-text-editor table tr:first-child:has(th),
+.elementor-widget-text-editor table thead th,
+.mmn-article-body table thead tr,
+.mmn-article-body table tr:first-child:has(th),
+.mmn-article-body table thead th,
+table.mmn-table thead tr,
+table.mmn-table tr:first-child:has(th),
+table.mmn-table thead th {
+  background: #0B1F4A !important;
+  color: #ffffff !important;
+}
+
+.elementor-widget-text-editor table th,
+.mmn-article-body table th,
+table.mmn-table th,
+.elementor-widget-text-editor table tr:first-child td:has(b),
+.elementor-widget-text-editor table tr:first-child td:has(strong),
+table.mmn-table tr:first-child td:has(b),
+table.mmn-table tr:first-child td:has(strong) {
+  background: #0B1F4A !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  font-size: 15px !important;
+  padding: 14px 18px !important;
+  border: 1px solid #0B1F4A !important;
+  text-align: left !important;
+  letter-spacing: 0.2px !important;
+}
+
+.elementor-widget-text-editor table th p,
+.elementor-widget-text-editor table th b,
+.elementor-widget-text-editor table th strong,
+.mmn-article-body table th p,
+.mmn-article-body table th b,
+.mmn-article-body table th strong,
+table.mmn-table th p,
+table.mmn-table th b,
+table.mmn-table th strong,
+.elementor-widget-text-editor table tr:first-child td p,
+.elementor-widget-text-editor table tr:first-child td b,
+table.mmn-table tr:first-child td p,
+table.mmn-table tr:first-child td b {
+  color: #ffffff !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  font-weight: 700 !important;
+  line-height: 1.4 !important;
+}
+
+/* Data Cells */
+.elementor-widget-text-editor table td,
+.mmn-article-body table td,
+table.mmn-table td {
+  padding: 13px 18px !important;
+  border: 1px solid #e2e8f0 !important;
+  vertical-align: middle !important;
+  color: #334155 !important;
+  font-size: 14.5px !important;
+  line-height: 1.62 !important;
+}
+
+.elementor-widget-text-editor table td p,
+.mmn-article-body table td p,
+table.mmn-table td p {
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 1.62 !important;
+  color: inherit !important;
+}
+
+/* Zebra striping */
+.elementor-widget-text-editor table tbody tr:nth-child(even),
+.mmn-article-body table tbody tr:nth-child(even),
+table.mmn-table tbody tr:nth-child(even) {
+  background-color: #f8fafc !important;
+}
+
+/* Row Hover */
+.elementor-widget-text-editor table tbody tr:hover,
+.mmn-article-body table tbody tr:hover,
+table.mmn-table tbody tr:hover {
+  background-color: #eff6ff !important;
+}
+
+/* First Column Bold Accent */
+.elementor-widget-text-editor table tbody td:first-child,
+.mmn-article-body table tbody td:first-child,
+table.mmn-table tbody td:first-child {
+  font-weight: 600 !important;
+  color: #0f172a !important;
+}
+
+/* Single-Cell Callout Cards (Quick answer / Guidance notes) */
+table.mmn-table-callout,
+.elementor-widget-text-editor table:has(tr:only-child td:only-child) {
+  background: #f0f7ff !important;
+  border: 1px solid #bae6fd !important;
+  border-left: 5px solid #0B1F4A !important;
+  border-radius: 10px !important;
+  margin: 24px 0 !important;
+}
+
+table.mmn-table-callout td,
+.elementor-widget-text-editor table:has(tr:only-child td:only-child) td {
+  padding: 16px 20px !important;
+  border: none !important;
+  color: #1e293b !important;
+  font-size: 15px !important;
+  background: transparent !important;
+}
+
+/* ==========================================================================
+   10. Sticky Sidebar Container (#sticky)
+   ========================================================================== */
+#sticky {
+  position: -webkit-sticky !important;
+  position: sticky !important;
+  top: 100px !important;
+  max-height: calc(100vh - 120px) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: #cbd5e1 transparent !important;
+  align-self: start !important;
+  z-index: 10 !important;
+}
+
+#sticky::-webkit-scrollbar {
+  width: 5px !important;
+}
+#sticky::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1 !important;
+  border-radius: 20px !important;
+}
+
+@media (max-width: 1024px) {
+  #sticky {
+    position: relative !important;
+    top: auto !important;
+    max-height: none !important;
+    overflow-y: visible !important;
+    align-self: auto !important;
+  }
+}
+
+
+/* ==========================================================================
+   11. Strict Constraint on SVGs & Icons (Eliminates Rogue Oversized Icons)
+   ========================================================================== */
+.elementor-widget-text-editor svg,
+.mmn-article-body svg,
+.single-post .entry-content svg,
+.mmn-faq-colorful-accordion svg {
+  max-width: 24px !important;
+  max-height: 24px !important;
+  width: auto;
+  height: auto;
+  display: inline-block !important;
+  vertical-align: middle !important;
+}
+
+/* Suppress unstyled naked spinner SVG viewBox 0 0 1000 1000 */
+svg[viewBox="0 0 1000 1000"] {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* ==========================================================================
+   12. User's Colorful FAQ Accordion (Navy Bar #0B1F4A + White text + Chevron)
+   ========================================================================== */
+.mmn-faq-colorful-accordion {
+  margin: 44px 0 30px 0 !important;
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+}
+
+.mmn-faq-colorful-accordion .mmn-faq-main-title {
+  color: #0B1F4A !important;
+  font-size: 28px !important;
+  font-weight: 700 !important;
+  margin-bottom: 20px !important;
+}
+
+.mmn-faq-card {
+  background: #ffffff !important;
+  border-radius: 8px !important;
+  margin-bottom: 12px !important;
+  overflow: hidden !important;
+  border: 1px solid #e2e8f0 !important;
+  box-shadow: 0 2px 6px rgba(11, 31, 74, 0.04) !important;
+}
+
+.mmn-faq-card summary,
+.mmn-faq-btn {
+  background: #0B1F4A !important;
+  color: #ffffff !important;
+  font-family: "Plus Jakarta Sans", sans-serif !important;
+  font-weight: 700 !important;
+  font-size: 16px !important;
+  line-height: 1.4 !important;
+  padding: 16px 20px !important;
+  cursor: pointer !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  width: 100% !important;
+  border: none !important;
+  text-align: left !important;
+  list-style: none !important;
+  user-select: none !important;
+  transition: background 0.2s ease !important;
+}
+
+.mmn-faq-card summary::-webkit-details-marker {
+  display: none !important;
+}
+
+.mmn-faq-card summary:hover,
+.mmn-faq-btn:hover {
+  background: #102a63 !important;
+  color: #e2e8f0 !important;
+}
+
+.mmn-faq-chevron {
+  flex-shrink: 0 !important;
+  margin-left: 14px !important;
+  width: 18px !important;
+  height: 18px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition: transform 0.25s ease !important;
+}
+
+.mmn-faq-chevron svg {
+  width: 16px !important;
+  height: 16px !important;
+  stroke: #ffffff !important;
+  stroke-width: 2.5 !important;
+  fill: none !important;
+}
+
+.mmn-faq-card[open] .mmn-faq-chevron,
+.mmn-faq-card.is-open .mmn-faq-chevron {
+  transform: rotate(180deg) !important;
+}
+
+.mmn-faq-answer,
+.mmn-faq-panel {
+  padding: 18px 22px !important;
+  background: #f8fafc !important;
+  color: #334155 !important;
+  font-size: 15.5px !important;
+  line-height: 1.75 !important;
+  border-top: 1px solid #e2e8f0 !important;
+}
+
+.mmn-faq-answer p,
+.mmn-faq-panel p {
+  margin: 0 !important;
+  color: #334155 !important;
+  line-height: 1.75 !important;
+}
+
+/* ==========================================================================
+   AI-BASED BLOG SEARCH BAR (Responsive, High-Performance, Elementor Compatible)
+   ========================================================================== */
+
+.mmn-ai-search-wrap {
+  width: 100% !important;
+  max-width: 900px !important;
+  margin: 28px auto 36px auto !important;
+  padding: 0 16px !important;
+  box-sizing: border-box !important;
+  position: relative !important;
+  z-index: 40 !important;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+}
+
+.mmn-ai-search-inner {
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 24px !important;
+  padding: 14px 18px !important;
+  box-shadow: 0 10px 30px -5px rgba(11, 31, 74, 0.08), 0 2px 6px rgba(0, 0, 0, 0.03) !important;
+  transition: all 0.25s ease !important;
+}
+
+.mmn-ai-search-inner:focus-within {
+  border-color: #0B1F4A !important;
+  box-shadow: 0 14px 35px -5px rgba(11, 31, 74, 0.14), 0 0 0 3px rgba(37, 99, 235, 0.15) !important;
+}
+
+.mmn-ai-search-bar {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  position: relative !important;
+}
+
+.mmn-ai-search-icon {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 50% !important;
+  background: #0B1F4A !important;
+  color: #fbbf24 !important;
+  font-size: 15px !important;
+  font-weight: 800 !important;
+  flex-shrink: 0 !important;
+}
+
+.mmn-ai-search-input {
+  flex: 1 1 auto !important;
+  border: none !important;
+  background: transparent !important;
+  padding: 8px 4px !important;
+  font-size: 16px !important;
+  font-weight: 500 !important;
+  color: #0f172a !important;
+  outline: none !important;
+  box-shadow: none !important;
+  min-width: 0 !important;
+}
+
+.mmn-ai-search-input::placeholder {
+  color: #94a3b8 !important;
+  font-size: 14.5px !important;
+}
+
+.mmn-ai-search-clear {
+  border: none !important;
+  background: #f1f5f9 !important;
+  color: #64748b !important;
+  width: 26px !important;
+  height: 26px !important;
+  border-radius: 50% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 13px !important;
+  cursor: pointer !important;
+  transition: all 0.2s !important;
+  flex-shrink: 0 !important;
+}
+
+.mmn-ai-search-clear:hover {
+  background: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+.mmn-ai-search-submit {
+  border: none !important;
+  background: #0B1F4A !important;
+  color: #ffffff !important;
+  padding: 9px 20px !important;
+  border-radius: 9999px !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.01em !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+
+.mmn-ai-search-submit:hover {
+  background: #1b3874 !important;
+  transform: translateY(-1px) !important;
+}
+
+.mmn-ai-search-pills {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 7px !important;
+  margin-top: 12px !important;
+  padding-top: 10px !important;
+  border-top: 1px solid #f1f5f9 !important;
+}
+
+.mmn-ai-pills-label {
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  color: #64748b !important;
+  margin-right: 2px !important;
+}
+
+.mmn-ai-pill {
+  border: 1px solid #e2e8f0 !important;
+  background: #f8fafc !important;
+  color: #334155 !important;
+  padding: 4px 12px !important;
+  border-radius: 9999px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  transition: all 0.18s ease !important;
+  white-space: nowrap !important;
+}
+
+.mmn-ai-pill:hover {
+  background: #0B1F4A !important;
+  border-color: #0B1F4A !important;
+  color: #ffffff !important;
+  transform: translateY(-1px) !important;
+}
+
+/* AI Results Dropdown Panel */
+.mmn-ai-results-panel {
+  position: absolute !important;
+  top: calc(100% + 10px) !important;
+  left: 16px !important;
+  right: 16px !important;
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 20px !important;
+  padding: 20px !important;
+  box-shadow: 0 25px 50px -12px rgba(11, 31, 74, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.05) !important;
+  max-height: 75vh !important;
+  overflow-y: auto !important;
+  z-index: 100 !important;
+  animation: mmnFadeIn 0.2s ease-out !important;
+}
+
+@keyframes mmnFadeIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.mmn-ai-results-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  margin-bottom: 14px !important;
+  padding-bottom: 10px !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+
+.mmn-ai-results-title {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+.mmn-ai-results-badge {
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  background: #0B1F4A !important;
+  color: #ffffff !important;
+  padding: 3px 10px !important;
+  border-radius: 9999px !important;
+}
+
+.mmn-ai-results-count {
+  font-size: 13px !important;
+  color: #64748b !important;
+  font-weight: 600 !important;
+}
+
+.mmn-ai-results-close {
+  border: none !important;
+  background: #f1f5f9 !important;
+  color: #475569 !important;
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 50% !important;
+  cursor: pointer !important;
+  font-size: 14px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition: all 0.2s !important;
+}
+
+.mmn-ai-results-close:hover {
+  background: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+/* AI Direct Answer Card */
+.mmn-ai-answer-card {
+  background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%) !important;
+  border: 1px solid #bae6fd !important;
+  border-radius: 14px !important;
+  padding: 14px 18px !important;
+  margin-bottom: 18px !important;
+}
+
+.mmn-ai-answer-header {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  color: #0369a1 !important;
+  margin-bottom: 6px !important;
+}
+
+.mmn-ai-answer-text {
+  font-size: 14px !important;
+  line-height: 1.65 !important;
+  color: #0c4a6e !important;
+  margin: 0 !important;
+  font-weight: 500 !important;
+}
+
+/* Articles Grid */
+.mmn-ai-articles-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)) !important;
+  gap: 14px !important;
+}
+
+.mmn-ai-card {
+  display: flex !important;
+  flex-direction: column !important;
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 14px !important;
+  padding: 12px !important;
+  text-decoration: none !important;
+  color: inherit !important;
+  transition: all 0.2s ease !important;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.03) !important;
+}
+
+.mmn-ai-card:hover {
+  border-color: #0B1F4A !important;
+  transform: translateY(-2px) !important;
+  box-shadow: 0 8px 20px -4px rgba(11, 31, 74, 0.12) !important;
+}
+
+.mmn-ai-card-img {
+  width: 100% !important;
+  height: 130px !important;
+  border-radius: 10px !important;
+  object-fit: cover !important;
+  margin-bottom: 10px !important;
+  background: #f1f5f9 !important;
+}
+
+.mmn-ai-card-cat {
+  align-self: flex-start !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.04em !important;
+  color: #2563eb !important;
+  background: #eff6ff !important;
+  padding: 2px 8px !important;
+  border-radius: 9999px !important;
+  margin-bottom: 6px !important;
+}
+
+.mmn-ai-card-title {
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  color: #0B1F4A !important;
+  line-height: 1.4 !important;
+  margin: 0 0 6px 0 !important;
+  display: -webkit-box !important;
+  -webkit-line-clamp: 2 !important;
+  -webkit-box-orient: vertical !important;
+  overflow: hidden !important;
+}
+
+.mmn-ai-card-summary {
+  font-size: 12px !important;
+  line-height: 1.55 !important;
+  color: #64748b !important;
+  margin: 0 !important;
+  display: -webkit-box !important;
+  -webkit-line-clamp: 3 !important;
+  -webkit-box-orient: vertical !important;
+  overflow: hidden !important;
+  flex: 1 1 auto !important;
+}
+
+.mmn-ai-card-action {
+  margin-top: 8px !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  color: #2563eb !important;
+}
+
+/* Mobile Responsive */
+@media (max-width: 640px) {
+  .mmn-ai-search-wrap {
+    margin: 18px auto 24px auto !important;
+    padding: 0 10px !important;
+  }
+  .mmn-ai-search-inner {
+    padding: 10px 14px !important;
+    border-radius: 20px !important;
+  }
+  .mmn-ai-search-input {
+    font-size: 14px !important;
+  }
+  .mmn-ai-search-submit {
+    padding: 7px 14px !important;
+    font-size: 12.5px !important;
+  }
+  .mmn-ai-articles-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .mmn-ai-results-panel {
+    left: 8px !important;
+    right: 8px !important;
+    padding: 14px !important;
+    max-height: 80vh !important;
+  }
+}
+
+/* ==========================================================================
+   MODERN NUMBERED PAGINATION (Elementor Loop Grid Compatible)
+   ========================================================================== */
+.elementor-pagination,
+nav.elementor-pagination {
+  display: flex !important;
+  justify-content: center !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  margin: 45px auto 30px auto !important;
+  padding: 12px 16px !important;
+  width: 100% !important;
+  max-width: 900px !important;
+  box-sizing: border-box !important;
+}
+
+.elementor-pagination .page-numbers,
+nav.elementor-pagination .page-numbers {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 42px !important;
+  height: 42px !important;
+  padding: 0 14px !important;
+  border-radius: 12px !important;
+  background: #ffffff !important;
+  border: 1.5px solid #e2e8f0 !important;
+  color: #1e293b !important;
+  font-size: 14.5px !important;
+  font-weight: 600 !important;
+  text-decoration: none !important;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  box-shadow: 0 2px 4px rgba(11, 31, 74, 0.04) !important;
+  box-sizing: border-box !important;
+  line-height: 1 !important;
+}
+
+.elementor-pagination a.page-numbers:hover,
+nav.elementor-pagination a.page-numbers:hover {
+  background: #f8fafc !important;
+  border-color: #0B1F4A !important;
+  color: #0B1F4A !important;
+  transform: translateY(-2px) !important;
+  box-shadow: 0 6px 14px rgba(11, 31, 74, 0.12) !important;
+}
+
+.elementor-pagination .page-numbers.current,
+nav.elementor-pagination .page-numbers.current,
+.elementor-pagination span.page-numbers.current {
+  background: #0B1F4A !important;
+  border-color: #0B1F4A !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  box-shadow: 0 6px 16px rgba(11, 31, 74, 0.25) !important;
+  cursor: default !important;
+  transform: none !important;
+}
+
+.elementor-pagination .page-numbers.prev,
+.elementor-pagination .page-numbers.next,
+nav.elementor-pagination .page-numbers.prev,
+nav.elementor-pagination .page-numbers.next {
+  font-weight: 700 !important;
+  font-size: 13.5px !important;
+  padding: 0 16px !important;
+}
+
+.elementor-pagination span.page-numbers.prev,
+.elementor-pagination span.page-numbers.next,
+nav.elementor-pagination span.page-numbers.prev,
+nav.elementor-pagination span.page-numbers.next {
+  opacity: 0.4 !important;
+  cursor: not-allowed !important;
+  background: #f1f5f9 !important;
+  border-color: #e2e8f0 !important;
+  box-shadow: none !important;
+  color: #94a3b8 !important;
+}
+
+@media (max-width: 640px) {
+  .elementor-pagination .page-numbers,
+  nav.elementor-pagination .page-numbers {
+    min-width: 36px !important;
+    height: 36px !important;
+    padding: 0 10px !important;
+    font-size: 13.5px !important;
+    border-radius: 8px !important;
+  }
+}

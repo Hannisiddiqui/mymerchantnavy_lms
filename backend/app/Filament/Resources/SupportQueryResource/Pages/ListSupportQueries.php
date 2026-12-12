@@ -4,13 +4,19 @@ namespace App\Filament\Resources\SupportQueryResource\Pages;
 
 use App\Filament\Resources\SupportQueryResource;
 use App\Models\ActivityLog;
+use App\Models\Course;
+use App\Models\Enrollment;
 use App\Models\SupportQuery;
+use App\Models\User;
+use Carbon\Carbon;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 
 class ListSupportQueries extends ListRecords
 {
@@ -38,6 +44,15 @@ class ListSupportQueries extends ListRecords
     public string $emailBody = '';
 
     public string $emailStatus = 'resolved';
+
+    // Manual Course Enrollment Modal Properties
+    public bool $showEnrollModal = false;
+
+    public ?int $enrollCourseId = null;
+
+    public string $enrollValidity = 'lifetime';
+
+    public ?string $enrollCustomDate = null;
 
     public function mount(): void
     {
@@ -114,9 +129,20 @@ class ListSupportQueries extends ListRecords
         }
 
         $admin = Auth::guard('admin')->user();
-        $emailed = false;
-        $problem = null;
+        $adminName = $admin?->name ?? 'Academic Counselor';
 
+        // Append to thread for instant real-time student delivery
+        $query->appendMessage('admin', $msg, $adminName);
+
+        // Update record
+        $query->update([
+            'admin_reply' => filled($query->admin_reply) ? $query->admin_reply."\n\n".$msg : $msg,
+            'status' => 'resolved',
+            'replied_by_admin_id' => $admin?->id,
+            'replied_at' => now(),
+        ]);
+
+        // Attempt email copy in background without blocking in-app delivery
         if (filter_var($query->email, FILTER_VALIDATE_EMAIL)) {
             try {
                 Mail::send('emails.support-reply', [
@@ -124,38 +150,28 @@ class ListSupportQueries extends ListRecords
                     'category' => $query->category,
                     'originalMessage' => $query->message,
                     'replyMessage' => $msg,
-                    'facultyName' => $admin?->name ?? 'Academic Support Team',
+                    'facultyName' => $adminName,
                     'timestamp' => now()->format('Y-m-d H:i:s'),
                 ], fn ($m) => $m->to($query->email)->subject("[My Merchant Navy] Response to your inquiry: {$query->category}"));
-                $emailed = true;
             } catch (\Throwable $e) {
-                report($e);
-                $problem = 'The email could not be sent (check the mail settings).';
+                // Email failed, in-app delivery succeeded
             }
-        } else {
-            $problem = 'This student has no valid email address.';
         }
-
-        // The reply is always kept, so nothing typed is lost; the query is only marked resolved when the student got it.
-        $query->update([
-            'admin_reply' => filled($query->admin_reply) ? $query->admin_reply."\n\n".$msg : $msg,
-            'status' => $emailed ? 'resolved' : $query->status,
-            'replied_by_admin_id' => $admin?->id,
-            'replied_at' => now(),
-        ]);
 
         ActivityLog::record(
             event: 'support.reply_sent',
-            description: "{$admin?->name} replied to {$query->name} ({$query->email}); emailed: ".($emailed ? 'yes' : 'no').'.',
-            properties: ['query_id' => $query->id, 'emailed' => $emailed],
+            description: "{$adminName} replied to {$query->name} ({$query->email}) via in-app live chat.",
+            properties: ['query_id' => $query->id],
             admin: $admin
         );
 
         $this->chatMessage = '';
 
-        $emailed
-            ? Notification::make()->title('Reply saved and emailed')->body("Sent to {$query->email}. Use “Open in WhatsApp” to message them there too.")->success()->send()
-            : Notification::make()->title('Reply saved, but not emailed')->body($problem.' Use “Open in WhatsApp” to reach the student.')->warning()->send();
+        Notification::make()
+            ->title('Message sent instantly to student')
+            ->body("Delivered to {$query->name}'s chatbot in real-time.")
+            ->success()
+            ->send();
     }
 
     public function sendChatMessage(): void
@@ -165,7 +181,7 @@ class ListSupportQueries extends ListRecords
 
     public function setQueryStatus(int $id, string $status): void
     {
-        if (! in_array($status, ['open', 'resolved'], true)) {
+        if (! in_array($status, ['open', 'resolved', 'archived'], true)) {
             return;
         }
         $query = SupportQuery::find($id);
@@ -177,6 +193,181 @@ class ListSupportQueries extends ListRecords
                 properties: ['query_id' => $query->id, 'status' => $status],
                 admin: Auth::guard('admin')->user()
             );
+        }
+    }
+
+    public function archiveQuery(int $id): void
+    {
+        $query = SupportQuery::find($id);
+        if ($query) {
+            $query->update(['status' => 'archived']);
+            ActivityLog::record(
+                event: 'support.archived',
+                description: "Support query #{$query->id} archived.",
+                properties: ['query_id' => $query->id],
+                admin: Auth::guard('admin')->user()
+            );
+            Notification::make()->title('Conversation archived')->body('Moved to Archived folder.')->success()->send();
+        }
+    }
+
+    public function unarchiveQuery(int $id): void
+    {
+        $query = SupportQuery::find($id);
+        if ($query) {
+            $query->update(['status' => 'open']);
+            ActivityLog::record(
+                event: 'support.unarchived',
+                description: "Support query #{$query->id} unarchived.",
+                properties: ['query_id' => $query->id],
+                admin: Auth::guard('admin')->user()
+            );
+            Notification::make()->title('Conversation restored')->body('Moved back to Active queries.')->success()->send();
+        }
+    }
+
+    public function deleteQuery(int $id): void
+    {
+        $query = SupportQuery::find($id);
+        if ($query) {
+            $num = $query->id;
+            $query->delete();
+            if ($this->selectedQueryId === $id) {
+                $this->selectedQueryId = null;
+                $next = SupportQuery::where('status', '!=', 'archived')->latest()->first();
+                if ($next) {
+                    $this->selectQuery($next->id);
+                }
+            }
+            ActivityLog::record(
+                event: 'support.deleted',
+                description: "Support query #{$num} permanently deleted.",
+                properties: ['query_id' => $num],
+                admin: Auth::guard('admin')->user()
+            );
+            Notification::make()->title('Conversation deleted')->body('The chat thread has been removed.')->success()->send();
+        }
+    }
+
+    public function openEnrollModal(): void
+    {
+        $this->showEnrollModal = true;
+        if (! $this->enrollCourseId) {
+            $this->enrollCourseId = Course::where('is_active', true)->first()?->id;
+        }
+    }
+
+    public function closeEnrollModal(): void
+    {
+        $this->showEnrollModal = false;
+    }
+
+    public function enrollStudentInCourse(): void
+    {
+        $query = $this->selectedQueryId ? SupportQuery::find($this->selectedQueryId) : null;
+        if (! $query) {
+            Notification::make()->title('No conversation selected')->danger()->send();
+            return;
+        }
+
+        if (! $this->enrollCourseId || ! ($course = Course::find($this->enrollCourseId))) {
+            Notification::make()->title('Please select a course to enroll')->warning()->send();
+            return;
+        }
+
+        $admin = Auth::guard('admin')->user();
+        if (! $admin || (! $admin->isSuperAdmin() && ! $admin->isSiteManager() && ! $admin->hasPermission('manage_students'))) {
+            Notification::make()->title('Permission Denied')->body('Only Super Admins and authorized managers can manually enroll students.')->danger()->send();
+            return;
+        }
+
+        // Resolve student User record
+        $user = $query->student_id ? User::find($query->student_id) : null;
+        if (! $user && filled($query->email)) {
+            $user = User::where('email', $query->email)->first();
+        }
+        if (! $user && filled($query->phone)) {
+            $cleanPhone = preg_replace('/\D/', '', (string) $query->phone);
+            $user = User::where('phone', $cleanPhone)->orWhere('phone', $query->phone)->first();
+        }
+
+        if (! $user) {
+            $email = filled($query->email) ? $query->email : 'student_' . Str::random(8) . '@mymerchantnavy.com';
+            $user = User::create([
+                'name' => filled($query->name) && ! preg_match('/^[0-9+\s()-]+$/', (string) $query->name) ? $query->name : 'Student',
+                'email' => $email,
+                'phone' => $query->phone,
+                'password' => Hash::make(Str::random(16)),
+                'is_active' => true,
+            ]);
+        }
+
+        if (! $query->student_id) {
+            $query->update(['student_id' => $user->id]);
+        }
+
+        // Calculate expiry date
+        $expiresAt = match ($this->enrollValidity) {
+            '1_month' => now()->addMonth(),
+            '3_months' => now()->addMonths(3),
+            '6_months' => now()->addMonths(6),
+            '1_year' => now()->addYear(),
+            'custom_date' => filled($this->enrollCustomDate) ? Carbon::parse($this->enrollCustomDate)->endOfDay() : null,
+            default => null, // lifetime
+        };
+
+        Enrollment::updateOrCreate(
+            ['user_id' => $user->id, 'course_id' => $course->id],
+            [
+                'status' => 'active',
+                'assigned_by' => $admin->id,
+                'assigned_at' => now(),
+                'expires_at' => $expiresAt,
+                'purchase_type' => 'assigned',
+            ]
+        );
+
+        ActivityLog::record(
+            event: 'student.enrolled_manually',
+            description: "{$admin->name} manually enrolled student {$user->name} ({$user->email}) in course {$course->title}.",
+            properties: [
+                'user_id' => $user->id,
+                'course_id' => $course->id,
+                'expires_at' => $expiresAt?->toIso8601String(),
+            ],
+            admin: $admin
+        );
+
+        // Notify in thread
+        $query->appendMessage('admin', "🎓 Course Access Granted: You have been enrolled in \"{$course->title}\". All videos, notes, and mock tests are unlocked at: https://lms.mymerchantnavy.com/my-courses", "Super Admin");
+
+        $this->showEnrollModal = false;
+
+        Notification::make()
+            ->title('Student Successfully Enrolled!')
+            ->body("{$user->name} now has access to {$course->title}.")
+            ->success()
+            ->send();
+    }
+
+    public function deleteMessage(int $queryId, int $messageIndex): void
+    {
+        $query = SupportQuery::find($queryId);
+        if (! $query) return;
+
+        $thread = $query->getThread();
+        if (isset($thread[$messageIndex])) {
+            array_splice($thread, $messageIndex, 1);
+            $query->update(['thread' => array_values($thread)]);
+
+            ActivityLog::record(
+                event: 'support.message_deleted',
+                description: "Message at index {$messageIndex} deleted from Support Query #{$query->id}.",
+                properties: ['query_id' => $query->id, 'index' => $messageIndex],
+                admin: Auth::guard('admin')->user()
+            );
+
+            Notification::make()->title('Message deleted')->success()->send();
         }
     }
 
@@ -311,11 +502,50 @@ class ListSupportQueries extends ListRecords
             ->send();
     }
 
+    public function sendSelectedToOdoo(): void
+    {
+        $query = $this->selectedQuery;
+        if (! $query) {
+            return;
+        }
+        $webhook = \App\Models\Setting::get('odoo_crm_webhook_url', '');
+        if (blank($webhook)) {
+            Notification::make()
+                ->title('Odoo CRM Webhook URL not configured')
+                ->body('Set the Odoo Webhook URL in Settings → Customize Login Page first.')
+                ->warning()
+                ->send();
+            return;
+        }
+        try {
+            \Illuminate\Support\Facades\Http::timeout(8)->post($webhook, [
+                'name' => $query->name ?: ('Student ' . ($query->phone ?: '')),
+                'email' => $query->email ?: '',
+                'phone' => $query->phone ?: '',
+                'source' => 'LMS Live Chat (' . ($query->category ?: 'Support') . ')',
+                'notes' => $query->message ?: '',
+                'created_date' => optional($query->created_at)->toIso8601String(),
+            ]);
+            Notification::make()
+                ->title('Lead sent to Odoo CRM')
+                ->success()
+                ->send();
+        } catch (\Throwable $e) {
+            Notification::make()
+                ->title('Could not send to Odoo CRM')
+                ->body($e->getMessage())
+                ->danger()
+                ->send();
+        }
+    }
+
     public function getQueriesProperty(): Collection
     {
         return SupportQuery::query()
             ->when($this->statusFilter === 'open', fn ($q) => $q->where('status', 'open'))
             ->when($this->statusFilter === 'resolved', fn ($q) => $q->where('status', 'resolved'))
+            ->when($this->statusFilter === 'archived', fn ($q) => $q->where('status', 'archived'))
+            ->when($this->statusFilter === 'all', fn ($q) => $q->where('status', '!=', 'archived'))
             ->when($this->search, function ($q) {
                 $term = trim($this->search);
                 $q->where(function ($sub) use ($term) {
@@ -341,10 +571,11 @@ class ListSupportQueries extends ListRecords
     public function getStatsProperty(): array
     {
         return [
-            'total' => SupportQuery::count(),
+            'total' => SupportQuery::where('status', '!=', 'archived')->count(),
             'open' => SupportQuery::where('status', 'open')->count(),
-            'whatsapp' => SupportQuery::where('channel', 'whatsapp')->count(),
+            'whatsapp' => SupportQuery::where('channel', 'whatsapp')->where('status', '!=', 'archived')->count(),
             'resolved' => SupportQuery::where('status', 'resolved')->count(),
+            'archived' => SupportQuery::where('status', 'archived')->count(),
         ];
     }
 

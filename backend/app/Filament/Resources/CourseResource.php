@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Support\AssignCourseAction;
+use App\Filament\Support\RemoveCourseAccessAction;
 use App\Filament\Support\SuperAdminOnlyDeletes;
 use App\Filament\Resources\CourseResource\Pages;
 use App\Filament\Resources\CourseResource\RelationManagers\StudentsRelationManager;
@@ -122,6 +124,8 @@ class CourseResource extends Resource
                     ->icon('heroicon-o-squares-plus')
                     ->color('primary')
                     ->url(fn (Course $record) => static::getUrl('curriculum', ['record' => $record])),
+                AssignCourseAction::forCourse(fn (Action $action) => $action->getRecord()),
+                RemoveCourseAccessAction::forCourse(fn (Action $action) => $action->getRecord()),
                 EditAction::make(),
             ])
             ->recordUrl(fn (Course $record) => static::getUrl('curriculum', ['record' => $record]));

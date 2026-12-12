@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { USE_MOCK, tokenStore } from "./api/client";
 
 /**
@@ -9,14 +8,19 @@ import { USE_MOCK, tokenStore } from "./api/client";
  * Returns true once we know the visitor is allowed to see the page.
  */
 export function useRequireAuth(): boolean {
-  const router = useRouter();
   const [ready, setReady] = useState(USE_MOCK);
 
   useEffect(() => {
     if (USE_MOCK) return;
-    if (tokenStore.get()) setReady(true);
-    else router.replace("/login");
-  }, [router]);
+    if (tokenStore.get()) {
+      setReady(true);
+    } else {
+      const search = typeof window !== "undefined" ? window.location.search : "";
+      const qs = search ? search : "?ref=portal";
+      window.location.replace(`/login${qs}`);
+    }
+  }, []);
 
   return ready;
 }
+

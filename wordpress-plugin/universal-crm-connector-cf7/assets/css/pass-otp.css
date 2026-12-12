@@ -1,0 +1,354 @@
+/* MMN Unified Hub — Phone-First OTP & Razorpay Pass Modal */
+.ucc-pass-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(11, 30, 61, 0.72);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+    z-index: 999998;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+}
+.ucc-pass-overlay.active {
+    display: flex;
+}
+.ucc-pass-dialog {
+    position: relative;
+    width: 100%;
+    max-width: 460px;
+    background: #ffffff;
+    border-radius: 20px;
+    box-shadow: 0 25px 60px -15px rgba(2, 12, 34, 0.45);
+    overflow: hidden;
+    max-height: 92vh;
+    overflow-y: auto;
+    animation: uccPopIn 0.2s ease-out;
+}
+@keyframes uccPopIn {
+    from { opacity: 0; transform: translateY(10px) scale(0.98); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.ucc-pass-close {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.22);
+    background: rgba(255,255,255,0.12);
+    color: #ffffff;
+    font-size: 22px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 5;
+    transition: background 0.15s ease;
+}
+.ucc-pass-close:hover {
+    background: rgba(255,255,255,0.25);
+}
+.ucc-pass-hero {
+    background: linear-gradient(135deg, #0b1e3d 0%, #173a75 100%);
+    color: #ffffff;
+    padding: 22px 24px 18px;
+}
+.ucc-pass-badge-course {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(255,255,255,0.14);
+    border: 1px solid rgba(255,255,255,0.2);
+    color: #fde68a;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    margin-bottom: 8px;
+}
+.ucc-pass-hero h3 {
+    margin: 0 0 4px;
+    font-size: 20px;
+    font-weight: 800;
+    color: #ffffff;
+    line-height: 1.25;
+}
+.ucc-pass-hero p {
+    margin: 0;
+    font-size: 13px;
+    color: #cbd5e1;
+    line-height: 1.45;
+}
+.ucc-pass-steps {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin-top: 16px;
+}
+.ucc-pass-steps.is-form-gate {
+    grid-template-columns: repeat(2, 1fr);
+}
+.ucc-step-pill {
+    text-align: center;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 5px 4px;
+    border-radius: 8px;
+    background: rgba(255,255,255,0.1);
+    color: rgba(255,255,255,0.65);
+}
+.ucc-step-pill.active {
+    background: #fbbf24;
+    color: #0b1e3d;
+}
+.ucc-step-pill.done {
+    background: #10b981;
+    color: #ffffff;
+}
+.ucc-pass-body {
+    padding: 22px 24px 24px;
+}
+.ucc-field-group {
+    margin-bottom: 14px;
+}
+.ucc-field-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+@media (max-width: 480px) {
+    .ucc-field-row { grid-template-columns: 1fr; }
+}
+.ucc-field-group label {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 6px;
+}
+.ucc-phone-input-wrap {
+    display: flex;
+    align-items: center;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #f8fafc;
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+.ucc-phone-input-wrap:focus-within {
+    border-color: #2563eb;
+    background: #ffffff;
+    box-shadow: 0 0 0 3px rgba(37,99,235,0.14);
+}
+.ucc-phone-prefix {
+    padding: 12px 14px;
+    font-weight: 800;
+    font-size: 15px;
+    color: #0b1e3d;
+    background: #e2e8f0;
+    border-right: 1px solid #cbd5e1;
+}
+.ucc-phone-input-wrap input {
+    border: 0 !important;
+    background: transparent !important;
+    padding: 12px 14px !important;
+    font-size: 16px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.04em;
+    color: #0f172a !important;
+    width: 100% !important;
+    outline: none !important;
+    box-shadow: none !important;
+}
+.ucc-input {
+    width: 100% !important;
+    padding: 11px 14px !important;
+    border: 1.5px solid #cbd5e1 !important;
+    border-radius: 10px !important;
+    font-size: 14.5px !important;
+    color: #0f172a !important;
+    background: #f8fafc !important;
+    box-sizing: border-box !important;
+    transition: border-color 0.15s, background 0.15s;
+}
+.ucc-input:focus {
+    outline: none !important;
+    border-color: #2563eb !important;
+    background: #ffffff !important;
+    box-shadow: 0 0 0 3px rgba(37,99,235,0.14) !important;
+}
+.ucc-otp-input {
+    text-align: center;
+    letter-spacing: 0.45em;
+    font-size: 24px !important;
+    font-weight: 800 !important;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.ucc-btn-primary {
+    width: 100%;
+    padding: 13px 18px;
+    border: 0;
+    border-radius: 12px;
+    background: #2563eb;
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    text-decoration: none;
+    transition: background 0.15s, transform 0.1s;
+    box-sizing: border-box;
+}
+.ucc-btn-primary:hover { background: #1d4ed8; color: #ffffff; }
+.ucc-btn-primary:disabled { opacity: 0.65; cursor: wait; }
+.ucc-btn-gold {
+    background: #f59e0b;
+    color: #0b1e3d;
+}
+.ucc-btn-gold:hover { background: #d97706; color: #0b1e3d; }
+.ucc-btn-secondary {
+    background: #f1f5f9;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    padding: 9px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.ucc-btn-link {
+    background: none;
+    border: 0;
+    color: #2563eb;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    padding: 0;
+    text-decoration: underline;
+}
+.ucc-auto-timer {
+    margin: 12px 0 14px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #065f46;
+    font-size: 12.5px;
+    font-weight: 700;
+}
+.ucc-auto-bar {
+    height: 4px;
+    border-radius: 4px;
+    background: #d1fae5;
+    overflow: hidden;
+    margin-top: 7px;
+}
+.ucc-auto-bar-fill {
+    height: 100%;
+    background: #10b981;
+    width: 0%;
+    transition: width linear;
+}
+.ucc-alert-err {
+    margin: 10px 0 12px;
+    padding: 10px 13px;
+    border-radius: 10px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    font-size: 13px;
+    font-weight: 600;
+}
+.ucc-alert-info {
+    margin: 0 0 14px;
+    padding: 11px 14px;
+    border-radius: 10px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1e40af;
+    font-size: 13px;
+    line-height: 1.45;
+}
+.ucc-beta-otp-box {
+    margin: 0 0 14px;
+    padding: 10px 13px;
+    border-radius: 10px;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.ucc-pass-summary-card {
+    background: #f8fafc;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 14px;
+    padding: 16px;
+    margin-bottom: 16px;
+}
+.ucc-pass-price-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    border-bottom: 1px dashed #cbd5e1;
+    padding-bottom: 10px;
+    margin-bottom: 10px;
+}
+.ucc-pass-price-val {
+    font-size: 24px;
+    font-weight: 800;
+    color: #0b1e3d;
+}
+.ucc-verified-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: #dcfce7;
+    color: #166534;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    margin-top: 6px;
+}
+.ucc-beta-badge {
+    position: fixed;
+    bottom: 16px;
+    left: 16px;
+    z-index: 999990;
+    background: #0f172a;
+    color: #f8fafc;
+    border: 1px solid #fbbf24;
+    border-radius: 999px;
+    padding: 8px 14px;
+    font-size: 12px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.28);
+}
+.ucc-beta-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #fbbf24;
+}
+.ucc-beta-exit {
+    color: #fca5a5;
+    text-decoration: underline;
+    margin-left: 4px;
+}
+

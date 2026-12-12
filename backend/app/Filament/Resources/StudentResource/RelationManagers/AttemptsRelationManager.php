@@ -23,7 +23,15 @@ class AttemptsRelationManager extends RelationManager
                 TextColumn::make('correct')->color('success'),
                 TextColumn::make('incorrect')->color('danger'),
                 TextColumn::make('skipped'),
-                TextColumn::make('time_taken_seconds')->label('Time')->formatStateUsing(fn ($state) => $state === null ? '—' : gmdate('H:i:s', $state)),
+                TextColumn::make('timer_mode')
+                    ->label('Timer Mode')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state) => $state === 'custom' ? 'Custom' : 'System')
+                    ->color(fn (?string $state) => $state === 'custom' ? 'warning' : 'info'),
+                TextColumn::make('allocated_minutes')
+                    ->label('Allowed')
+                    ->formatStateUsing(fn ($state) => $state ? "{$state} min" : '—'),
+                TextColumn::make('time_taken_seconds')->label('Time Taken')->formatStateUsing(fn ($state) => $state === null ? '—' : gmdate('H:i:s', $state)),
                 TextColumn::make('submitted_at')->dateTime('d M Y, h:i A')->placeholder('In progress'),
             ])
             ->defaultSort('id', 'desc');

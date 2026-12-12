@@ -75,19 +75,20 @@ class NoteController extends Controller
 
         $notes = StudentNote::where('user_id', $request->user()->id)
             ->with('content.chapter.subject.course')->latest('updated_at')->latest('id')->get()
-            ->filter(fn (StudentNote $n) => $n->content?->chapter?->subject && $courseIds->contains($n->content->chapter->subject->course_id))
+            ->filter(fn (StudentNote $n) => $n->content?->chapter?->subject?->course && $courseIds->contains($n->content->chapter->subject->course_id))
             ->map(function (StudentNote $n) {
                 $chapter = $n->content->chapter;
                 $subject = $chapter->subject;
+                $course = $subject->course;
 
                 return $this->shape($n) + [
-                    'contentTitle' => $n->content->title,
-                    'contentType' => $n->content->type->value,
-                    'chapterTitle' => $chapter->title,
+                    'contentTitle' => $n->content->title ?? 'Untitled Lesson',
+                    'contentType' => $n->content->type?->value ?? 'note',
+                    'chapterTitle' => $chapter->title ?? 'Untitled Chapter',
                     'subjectId' => $subject->id,
-                    'subjectTitle' => $subject->title,
+                    'subjectTitle' => $subject->title ?? 'Untitled Subject',
                     'courseId' => $subject->course_id,
-                    'courseTitle' => $subject->course->title,
+                    'courseTitle' => $course?->title ?? 'Untitled Course',
                 ];
             })->values()->all();
 

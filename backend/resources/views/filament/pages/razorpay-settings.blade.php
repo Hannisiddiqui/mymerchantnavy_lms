@@ -1,11 +1,21 @@
 <x-filament-panels::page>
-    @if ($this->connected())
-        <x-filament::callout color="success" icon="heroicon-o-check-circle" heading="Razorpay is linked ({{ $this->mode() }} mode)">
-            <x-slot name="description">Payments below are read live from Razorpay. Coupons you create under Sales &gt; Coupons change the amount charged at checkout.</x-slot>
+    @php
+        $rzp = app(\App\Services\Purchases\RazorpayClient::class);
+    @endphp
+    @if ($this->connected() && $rzp->enabled())
+        <x-filament::callout color="{{ $this->mode() === 'Test' ? 'warning' : 'success' }}" icon="heroicon-o-check-circle" heading="Razorpay is Active ({{ $this->mode() }} Mode)">
+            <x-slot name="description">
+                Synced across <strong>API Admin</strong>, <strong>LMS In-App Purchases</strong> ({{ $rzp->inAppEnabled() ? 'ON' : 'OFF' }}), and <strong>WordPress Checkout</strong> ({{ $rzp->wpEnabled() ? 'ON' : 'OFF' }}).
+                Active Key: <code>{{ $rzp->keyId() }}</code>
+            </x-slot>
+        </x-filament::callout>
+    @elseif (! $rzp->enabled())
+        <x-filament::callout color="danger" icon="heroicon-o-pause-circle" heading="Razorpay Gateway is Currently Disabled">
+            <x-slot name="description">Toggle "Enable Razorpay Gateway Globally" below to accept payments on LMS App and WordPress.</x-slot>
         </x-filament::callout>
     @else
-        <x-filament::callout color="warning" icon="heroicon-o-link" heading="Link your Razorpay account">
-            <x-slot name="description">Add your API keys to see recent payments and to find a payment that did not give the student a course.</x-slot>
+        <x-filament::callout color="warning" icon="heroicon-o-link" heading="Connect Your Razorpay Account ({{ $this->mode() }} Mode)">
+            <x-slot name="description">Paste your {{ $this->mode() }} Key ID and Key Secret below and click Save &amp; Connect All 3 to enable payments on API, LMS App, and WordPress.</x-slot>
         </x-filament::callout>
     @endif
 
@@ -13,7 +23,7 @@
         {{ $this->form }}
 
         <div class="mmn-actions">
-            <x-filament::button type="submit" icon="heroicon-o-check">Save &amp; test keys</x-filament::button>
+            <x-filament::button type="submit" icon="heroicon-o-check">Save &amp; Connect All 3</x-filament::button>
             <x-filament::button type="button" color="gray" icon="heroicon-o-magnifying-glass" wire:click="lookup" wire:loading.attr="disabled">Find payment</x-filament::button>
             <x-filament::button type="button" color="gray" icon="heroicon-o-arrow-path" wire:click="refreshPayments" wire:loading.attr="disabled">Refresh payments</x-filament::button>
         </div>

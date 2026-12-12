@@ -31,6 +31,33 @@
         </div>
     </form>
 
+    <!-- Individual Student Dispatch Card -->
+    <div class="mmn-card" style="margin-top:20px;border:1px solid #bfdbfe;background:#eff6ff">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px">
+            <div>
+                <div style="font-weight:700;font-size:15px;color:#0b1e3d">Send LMS Guide to an Individual Student</div>
+                <p style="margin:3px 0 0;font-size:12.5px;color:#475569">Enter any student email address below to dispatch this onboarding guide immediately.</p>
+            </div>
+            <span style="display:inline-block;background:#2563eb;color:#ffffff;font-size:11px;font-weight:700;padding:3px 10px;border-radius:12px">
+                Direct Dispatch
+            </span>
+        </div>
+
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">
+            <div style="flex:1.2;min-width:240px">
+                <input type="email" wire:model.defer="individual_guide_email" placeholder="student@example.com (Required)" class="fi-input" style="width:100%;padding:9px 14px;border:1px solid #cbd5e1;border-radius:8px;font-size:13.5px;background:#ffffff;color:#0f172a">
+            </div>
+            <div style="flex:1;min-width:200px">
+                <input type="text" wire:model.defer="individual_guide_course" placeholder="Course name (Optional, e.g. IMU-CET Foundation)" class="fi-input" style="width:100%;padding:9px 14px;border:1px solid #cbd5e1;border-radius:8px;font-size:13.5px;background:#ffffff;color:#0f172a">
+            </div>
+            <div>
+                <x-filament::button type="button" wire:click="sendIndividualGuide" wire:loading.attr="disabled" icon="heroicon-o-paper-airplane">
+                    Send LMS Guide Now
+                </x-filament::button>
+            </div>
+        </div>
+    </div>
+
     <div class="mmn-two-col mmn-preview-row">
         @foreach (['admin' => 'Admin email preview', 'student' => 'Student email preview'] as $who => $label)
             @php($p = $this->preview($who))
@@ -40,5 +67,13 @@
                 <div class="mmn-preview-body">{!! $p['html'] !!}</div>
             </div>
         @endforeach
+    </div>
+
+    <div class="mmn-card" style="margin-top:20px">
+        <div class="mmn-stat-label">Student LMS Access Guide Preview (Sample Data)</div>
+        <p class="mmn-muted" style="margin:4px 0 14px">This step-by-step onboarding guide is sent to students when courses are assigned or purchased based on your target setting.</p>
+        <div class="mmn-preview-body" style="background:#ffffff;padding:12px;border-radius:12px">
+            {!! $this->previewGuide() !!}
+        </div>
     </div>
 </x-filament-panels::page>

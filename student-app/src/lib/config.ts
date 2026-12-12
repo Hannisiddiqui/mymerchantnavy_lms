@@ -2,7 +2,7 @@
  * App-wide settings. Brand text, sidebar menu and profile options live here
  * so they can be changed without touching any page.
  */
-import { BookOpen, ChartNoAxesCombined, ClipboardList, Layers, NotebookPen, Trophy, UserRound, type LucideIcon } from "lucide-react";
+import { BookOpen, ChartNoAxesCombined, ClipboardList, Compass, HelpCircle, Layers, NotebookPen, Trophy, UserRound, type LucideIcon } from "lucide-react";
 
 export const brand = {
   name: "My Merchant Navy",
@@ -22,6 +22,9 @@ export interface NavItem {
   alsoActiveOn?: string[];
 }
 
+/** Doubts beta toggle: true by default during beta, toggleable via NEXT_PUBLIC_ENABLE_DOUBTS_BETA */
+export const ENABLE_DOUBTS_BETA = process.env.NEXT_PUBLIC_ENABLE_DOUBTS_BETA !== "false";
+
 /** Student sidebar. Order here = order on screen. */
 export const sidebarNav: NavItem[] = [
   { label: "My Courses", href: "/my-courses", icon: BookOpen, alsoActiveOn: ["/learn"] },
@@ -30,6 +33,8 @@ export const sidebarNav: NavItem[] = [
   { label: "Performance", href: "/performance", icon: ChartNoAxesCombined },
   { label: "Results", href: "/results", icon: Trophy },
   { label: "My Notes", href: "/notes", icon: NotebookPen },
+  { label: "Doubts", href: "/doubts", icon: HelpCircle },
+  { label: "LMS Guide", href: "/guide", icon: Compass },
   { label: "My Profile", href: "/profile", icon: UserRound },
 ];
 

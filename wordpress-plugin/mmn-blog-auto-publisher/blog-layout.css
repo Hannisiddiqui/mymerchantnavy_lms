@@ -1,0 +1,438 @@
+/* ==========================================================================
+   MMN Blog Post Typography & Precision Spacing Engine (v1.4.1)
+   Focus: Paragraph spacing, Heading breathing room, Bullet styling, Clean colors
+   Keeps ONLY user's native Elementor TOC visible
+   ========================================================================== */
+
+/* 1. Base Typography for Post Content */
+.elementor-widget-text-editor,
+.elementor-widget-text-editor .elementor-widget-container,
+.single-post .entry-content,
+.mmn-article-body {
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 16.5px !important;
+  line-height: 1.82 !important;
+  color: #334155 !important;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 2. Paragraph Spacing & Breathing Room */
+.elementor-widget-text-editor p,
+.single-post .entry-content p,
+.mmn-article-body p {
+  margin-top: 0 !important;
+  margin-bottom: 22px !important; /* Proper spacing after text / paragraph */
+  line-height: 1.82 !important;
+  color: #334155 !important;
+  font-size: 16.5px !important;
+}
+
+.elementor-widget-text-editor p:last-child,
+.single-post .entry-content p:last-child,
+.mmn-article-body p:last-child {
+  margin-bottom: 0 !important;
+}
+
+/* 3. Heading Spacing (Proper space when new heading starts) */
+.elementor-widget-text-editor h2,
+.single-post .entry-content h2,
+.mmn-article-body h2 {
+  color: #0B1F4A !important;
+  font-size: 25px !important;
+  font-weight: 700 !important;
+  line-height: 1.35 !important;
+  margin-top: 42px !important;    /* Ample space before new heading starts */
+  margin-bottom: 16px !important; /* Space after heading */
+  display: block !important;
+  clear: both !important;
+}
+
+.elementor-widget-text-editor h2 b,
+.elementor-widget-text-editor h2 strong,
+.mmn-article-body h2 b,
+.mmn-article-body h2 strong {
+  color: #0B1F4A !important;
+  font-weight: 700 !important;
+}
+
+.elementor-widget-text-editor h3,
+.single-post .entry-content h3,
+.mmn-article-body h3 {
+  color: #0B1F4A !important;
+  font-size: 20px !important;
+  font-weight: 700 !important;
+  line-height: 1.4 !important;
+  margin-top: 32px !important;    /* Clean space before H3 */
+  margin-bottom: 14px !important;
+  display: block !important;
+  clear: both !important;
+}
+
+.elementor-widget-text-editor h3 b,
+.elementor-widget-text-editor h3 strong,
+.mmn-article-body h3 b,
+.mmn-article-body h3 strong {
+  color: #0B1F4A !important;
+  font-weight: 700 !important;
+}
+
+.elementor-widget-text-editor h4,
+.single-post .entry-content h4,
+.mmn-article-body h4 {
+  color: #1e3a8a !important;
+  font-size: 18px !important;
+  font-weight: 600 !important;
+  margin-top: 26px !important;
+  margin-bottom: 12px !important;
+  display: block !important;
+}
+
+/* 4. Bullet Points & Lists (Properly setup) */
+.elementor-widget-text-editor ul:not(.elementor-toc__list),
+.single-post .entry-content ul:not(.elementor-toc__list),
+.mmn-article-body ul:not(.elementor-toc__list) {
+  list-style: disc outside !important;
+  margin: 18px 0 26px 0 !important;
+  padding-left: 28px !important;
+}
+
+.elementor-widget-text-editor ol,
+.single-post .entry-content ol,
+.mmn-article-body ol {
+  list-style: decimal outside !important;
+  margin: 18px 0 26px 0 !important;
+  padding-left: 28px !important;
+}
+
+.elementor-widget-text-editor ul:not(.elementor-toc__list) li,
+.elementor-widget-text-editor ol li,
+.single-post .entry-content ul:not(.elementor-toc__list) li,
+.single-post .entry-content ol li,
+.mmn-article-body ul:not(.elementor-toc__list) li,
+.mmn-article-body ol li {
+  margin-bottom: 12px !important; /* Spacing between bullet points */
+  line-height: 1.78 !important;
+  color: #334155 !important;
+  font-size: 16.5px !important;
+  padding-left: 4px !important;
+}
+
+.elementor-widget-text-editor ul:not(.elementor-toc__list) li:last-child,
+.elementor-widget-text-editor ol li:last-child,
+.mmn-article-body ul:not(.elementor-toc__list) li:last-child,
+.mmn-article-body ol li:last-child {
+  margin-bottom: 0 !important;
+}
+
+.elementor-widget-text-editor ul:not(.elementor-toc__list) li::marker,
+.mmn-article-body ul:not(.elementor-toc__list) li::marker {
+  color: #0B1F4A !important;
+  font-size: 1.15em !important;
+}
+
+.elementor-widget-text-editor ol li::marker,
+.mmn-article-body ol li::marker {
+  color: #0B1F4A !important;
+  font-weight: 700 !important;
+}
+
+/* 5. Bold & Strong Emphasis */
+.elementor-widget-text-editor b,
+.elementor-widget-text-editor strong,
+.mmn-article-body b,
+.mmn-article-body strong {
+  color: #0B1F4A !important;
+  font-weight: 700 !important;
+}
+
+/* 6. Contextual Hyperlinks */
+.elementor-widget-text-editor a:not(.elementor-toc__list-item-text),
+.mmn-article-body a:not(.elementor-toc__list-item-text) {
+  color: #0284c7 !important;
+  font-weight: 600 !important;
+  text-decoration: underline !important;
+  text-decoration-color: #93c5fd !important;
+  text-underline-offset: 3px !important;
+  transition: all 0.15s ease !important;
+}
+
+.elementor-widget-text-editor a:not(.elementor-toc__list-item-text):hover,
+.mmn-article-body a:not(.elementor-toc__list-item-text):hover {
+  color: #0B1F4A !important;
+  text-decoration-color: #0B1F4A !important;
+}
+
+/* 7. Hide any plugin-injected custom TOC box or CTA card (keeps ONLY user's native Elementor TOC) */
+.mmn-toc-box,
+.mmn-course-cta-card {
+  display: none !important;
+}
+
+/* 8. Mobile Responsiveness */
+@media (max-width: 768px) {
+  .elementor-widget-text-editor p,
+  .mmn-article-body p {
+    font-size: 15.5px !important;
+    margin-bottom: 18px !important;
+  }
+
+  .elementor-widget-text-editor h2,
+  .mmn-article-body h2 {
+    font-size: 22px !important;
+    margin-top: 34px !important;
+    margin-bottom: 14px !important;
+  }
+
+  .elementor-widget-text-editor h3,
+  .mmn-article-body h3 {
+    font-size: 19px !important;
+    margin-top: 26px !important;
+    margin-bottom: 12px !important;
+  }
+
+  .elementor-widget-text-editor ul:not(.elementor-toc__list),
+  .mmn-article-body ul:not(.elementor-toc__list) {
+    padding-left: 22px !important;
+  }
+
+  .elementor-widget-text-editor ul:not(.elementor-toc__list) li,
+  .mmn-article-body ul:not(.elementor-toc__list) li {
+    font-size: 15.5px !important;
+    margin-bottom: 10px !important;
+  }
+}
+
+/* ==========================================================================
+   9. Blog Archive & Modern Card Grid Layout (/blogs/ page-id-6415)
+   ========================================================================== */
+
+/* Page Container & Spacing */
+.page-id-6415 .elementor-widget-loop-grid,
+.blog .elementor-widget-loop-grid,
+.archive .elementor-widget-loop-grid {
+  margin-top: 10px !important;
+  margin-bottom: 50px !important;
+}
+
+/* Loop Grid 3-Column Desktop / 2-Column Tablet / 1-Column Mobile */
+.page-id-6415 .elementor-loop-container,
+.blog .elementor-loop-container {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 28px 24px !important;
+  width: 100% !important;
+}
+
+@media (max-width: 1024px) {
+  .page-id-6415 .elementor-loop-container,
+  .blog .elementor-loop-container {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 20px !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .page-id-6415 .elementor-loop-container,
+  .blog .elementor-loop-container {
+    grid-template-columns: 1fr !important;
+    gap: 20px !important;
+  }
+}
+
+/* Modern Card Container */
+.page-id-6415 .e-loop-item,
+.blog .e-loop-item {
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 16px !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+  transition: transform 0.28s ease, box-shadow 0.28s ease, border-color 0.28s ease !important;
+  box-shadow: 0 2px 4px -1px rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.03) !important;
+  position: relative !important;
+  height: 100% !important;
+}
+
+.page-id-6415 .e-loop-item:hover,
+.blog .e-loop-item:hover {
+  transform: translateY(-5px) !important;
+  border-color: #93c5fd !important;
+  box-shadow: 0 16px 24px -4px rgba(11, 31, 74, 0.09), 0 6px 10px -3px rgba(11, 31, 74, 0.04) !important;
+}
+
+.page-id-6415 .e-loop-item > .e-con,
+.blog .e-loop-item > .e-con {
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  height: 100% !important;
+  background: transparent !important;
+}
+
+/* Featured Image Banner */
+.page-id-6415 .elementor-element-mmn_feat_img,
+.blog .elementor-element-mmn_feat_img {
+  width: 100% !important;
+  overflow: hidden !important;
+  position: relative !important;
+  background: #f1f5f9 !important;
+  border-radius: 15px 15px 0 0 !important;
+}
+
+.page-id-6415 .elementor-element-mmn_feat_img .elementor-widget-container,
+.blog .elementor-element-mmn_feat_img .elementor-widget-container {
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.page-id-6415 .elementor-element-mmn_feat_img a,
+.blog .elementor-element-mmn_feat_img a {
+  display: block !important;
+  width: 100% !important;
+  height: 195px !important;
+  overflow: hidden !important;
+}
+
+.page-id-6415 .elementor-element-mmn_feat_img img,
+.blog .elementor-element-mmn_feat_img img {
+  width: 100% !important;
+  height: 195px !important;
+  object-fit: cover !important;
+  display: block !important;
+  transition: transform 0.4s ease !important;
+}
+
+.page-id-6415 .e-loop-item:hover .elementor-element-mmn_feat_img img,
+.blog .e-loop-item:hover .elementor-element-mmn_feat_img img {
+  transform: scale(1.04) !important;
+}
+
+/* Post Title */
+.page-id-6415 .elementor-element-4bfc8357,
+.blog .elementor-element-4bfc8357 {
+  padding: 18px 20px 8px 20px !important;
+  margin: 0 !important;
+}
+
+.page-id-6415 .elementor-element-4bfc8357 .elementor-heading-title,
+.blog .elementor-element-4bfc8357 .elementor-heading-title {
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 17.5px !important;
+  font-weight: 700 !important;
+  line-height: 1.4 !important;
+  margin: 0 !important;
+  display: -webkit-box !important;
+  -webkit-line-clamp: 2 !important;
+  -webkit-box-orient: vertical !important;
+  overflow: hidden !important;
+  min-height: 48px !important;
+}
+
+.page-id-6415 .elementor-element-4bfc8357 .elementor-heading-title a,
+.blog .elementor-element-4bfc8357 .elementor-heading-title a {
+  color: #0b1f4a !important;
+  text-decoration: none !important;
+  transition: color 0.18s ease !important;
+}
+
+.page-id-6415 .e-loop-item:hover .elementor-element-4bfc8357 .elementor-heading-title a,
+.blog .e-loop-item:hover .elementor-element-4bfc8357 .elementor-heading-title a {
+  color: #2563eb !important;
+}
+
+/* Post Excerpt */
+.page-id-6415 .elementor-element-50532411,
+.blog .elementor-element-50532411 {
+  padding: 0 20px !important;
+  margin-bottom: 16px !important;
+  flex-grow: 1 !important;
+}
+
+.page-id-6415 .elementor-element-50532411 p,
+.blog .elementor-element-50532411 p {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif !important;
+  font-size: 13.5px !important;
+  line-height: 1.62 !important;
+  color: #64748b !important;
+  display: -webkit-box !important;
+  -webkit-line-clamp: 3 !important;
+  -webkit-box-orient: vertical !important;
+  overflow: hidden !important;
+  margin: 0 !important;
+}
+
+/* Suppress excess spacing blocks inside card */
+.page-id-6415 .elementor-element-8c264a4,
+.page-id-6415 .elementor-element-9dabf08,
+.page-id-6415 .elementor-element-00b9b16,
+.page-id-6415 .elementor-element-2065578 {
+  display: none !important;
+}
+
+/* Footer Container (Date + Read More) */
+.page-id-6415 .elementor-element-1694118,
+.blog .elementor-element-1694118 {
+  padding: 12px 20px !important;
+  margin-top: auto !important;
+  border-top: 1px solid #f1f5f9 !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  background: #fafcff !important;
+  border-radius: 0 0 15px 15px !important;
+}
+
+.page-id-6415 .elementor-element-53b018a1 .elementor-icon-list-text,
+.blog .elementor-element-53b018a1 .elementor-icon-list-text {
+  font-size: 13px !important;
+  color: #94a3b8 !important;
+  font-weight: 500 !important;
+  font-family: "Plus Jakarta Sans", sans-serif !important;
+}
+
+.page-id-6415 .elementor-element-53b018a1 .elementor-icon-list-icon svg,
+.blog .elementor-element-53b018a1 .elementor-icon-list-icon svg {
+  fill: #94a3b8 !important;
+  width: 13px !important;
+}
+
+/* "Read More ->" Action Button */
+.page-id-6415 .elementor-element-571693f9 .elementor-button,
+.blog .elementor-element-571693f9 .elementor-button {
+  background: #0b1f4a !important;
+  color: #ffffff !important;
+  padding: 6px 14px !important;
+  border-radius: 20px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  font-family: "Plus Jakarta Sans", sans-serif !important;
+  transition: all 0.2s ease !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  text-decoration: none !important;
+}
+
+.page-id-6415 .elementor-element-571693f9 .elementor-button:hover,
+.blog .elementor-element-571693f9 .elementor-button:hover {
+  background: #2563eb !important;
+  transform: translateX(2px) !important;
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25) !important;
+}
+
+/* Category Badge (Top right or above title if present) */
+.page-id-6415 .elementor-element-e8d6133 .elementor-button,
+.blog .elementor-element-e8d6133 .elementor-button {
+  font-size: 11px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.5px !important;
+  font-weight: 700 !important;
+  padding: 4px 10px !important;
+  border-radius: 6px !important;
+  background: #eff6ff !important;
+  color: #2563eb !important;
+  border: 1px solid #bfdbfe !important;
+  font-family: "Plus Jakarta Sans", sans-serif !important;
+}
