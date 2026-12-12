@@ -14,13 +14,32 @@ class RazorpayClient
 {
     public function enabled(): bool
     {
-        return filled(config('lms.billing.razorpay_key_id')) && filled(config('lms.billing.razorpay_key_secret'));
+        return $this->keyId() !== '' && $this->secret() !== '';
+    }
+
+    /**
+     * The key and secrets come from .env (config/lms.php → billing) when set there, otherwise from the keys the
+     * owner saved in the admin panel (Settings), which the batch payments already use. Same account, one place.
+     */
+    private function saved(): \App\Services\Purchases\RazorpayClient
+    {
+        return app(\App\Services\Purchases\RazorpayClient::class);
+    }
+
+    private function secret(): string
+    {
+        return (string) (config('lms.billing.razorpay_key_secret') ?: $this->saved()->secret());
+    }
+
+    private function webhookSecret(): string
+    {
+        return (string) (config('lms.billing.razorpay_webhook_secret') ?: $this->saved()->webhookSecret());
     }
 
     /** The public key id, which the browser needs to open Razorpay's payment window. */
     public function keyId(): string
     {
-        return (string) config('lms.billing.razorpay_key_id');
+        return (string) (config('lms.billing.razorpay_key_id') ?: $this->saved()->keyId());
     }
 
     /**
@@ -35,7 +54,7 @@ class RazorpayClient
             throw new RuntimeException('Online payment is not available right now.');
         }
 
-        $response = Http::withBasicAuth($this->keyId(), (string) config('lms.billing.razorpay_key_secret'))
+        $response = Http::withBasicAuth($this->keyId(), $this->secret())
             ->acceptJson()->timeout(20)
             ->post(rtrim((string) config('lms.billing.razorpay_api'), '/').'/orders', [
                 'amount' => $amountPaise,
@@ -56,7 +75,7 @@ class RazorpayClient
     /** True when Razorpay's checkout window really returned this payment for this order (HMAC-SHA256 of "order|payment"). */
     public function verifyPayment(string $orderId, string $paymentId, string $signature): bool
     {
-        $secret = (string) config('lms.billing.razorpay_key_secret');
+        $secret = $this->secret();
         if ($secret === '' || $signature === '') {
             return false;
         }
@@ -67,7 +86,7 @@ class RazorpayClient
     /** True when a webhook body really came from Razorpay (HMAC-SHA256 of the raw body with the webhook secret). */
     public function verifyWebhook(string $body, string $signature): bool
     {
-        $secret = (string) config('lms.billing.razorpay_webhook_secret');
+        $secret = $this->webhookSecret();
         if ($secret === '' || $signature === '') {
             return false;
         }
