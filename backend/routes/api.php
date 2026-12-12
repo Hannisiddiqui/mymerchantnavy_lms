@@ -3,17 +3,20 @@
 use App\Http\Controllers\Api\V1\AttemptController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BatchController;
+use App\Http\Controllers\Api\V1\CheckoutController;
 use App\Http\Controllers\Api\V1\ContentController;
 use App\Http\Controllers\Api\V1\CourseController;
 use App\Http\Controllers\Api\V1\CustomPageController;
 use App\Http\Controllers\Api\V1\DoubtController;
 use App\Http\Controllers\Api\V1\NoteController;
 use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\PaymentController;
 use App\Http\Controllers\Api\V1\PdfPageController;
 use App\Http\Controllers\Api\V1\PerformanceController;
 use App\Http\Controllers\Api\V1\PhoneValidationController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\QuestionReportController;
+use App\Http\Controllers\Api\V1\StoreController;
 use App\Http\Controllers\Api\V1\SupportController;
 use App\Http\Controllers\Api\V1\TestController;
 use App\Http\Controllers\Api\V1\TwoFactorController;
@@ -31,6 +34,8 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('v1')->group(function () {
     // ---- Student Batches Store & Unified Razorpay Config ----
     Route::get('payments/config', [BatchController::class, 'paymentConfig']);
+    // Razorpay tells us a payment went through (the app's course purchases)
+    Route::post('payments/webhook/razorpay', [PaymentController::class, 'webhook'])->middleware('throttle:120,1');
     Route::get('batches/config', [BatchController::class, 'config']);
     Route::get('batches', [BatchController::class, 'index']);
     Route::get('batches/{slug}', [BatchController::class, 'show']);
@@ -92,6 +97,15 @@ Route::prefix('v1')->group(function () {
         // Profile & devices & in-app purchases
         Route::post('batches/{slug}/razorpay/order', [BatchController::class, 'createRazorpayOrder'])->middleware('throttle:20,1');
         Route::post('batches/{slug}/razorpay/verify', [BatchController::class, 'verifyRazorpayOrder'])->middleware('throttle:20,1');
+        // Buying a course in the app (Razorpay), and the student's payments / receipts
+        Route::get('store/courses', [StoreController::class, 'courses']);
+        Route::get('store/courses/{id}/outline', [StoreController::class, 'outline'])->whereNumber('id');
+        Route::post('checkout/quote', [CheckoutController::class, 'quote'])->middleware('throttle:60,1');
+        Route::post('checkout/order', [CheckoutController::class, 'order'])->middleware('throttle:20,1');
+        Route::post('checkout/verify', [CheckoutController::class, 'verify'])->middleware('throttle:30,1');
+        Route::get('payments', [PaymentController::class, 'index']);
+        Route::get('payments/{id}/receipt', [PaymentController::class, 'receipt'])->whereNumber('id');
+
         Route::get('me', [ProfileController::class, 'show']);
         Route::put('me', [ProfileController::class, 'update']);
         Route::get('me/two-factor', [TwoFactorController::class, 'status']);

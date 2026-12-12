@@ -21,6 +21,10 @@ class Course extends Model
         'wordpress_product_id',
         'description',
         'thumbnail_path',
+        'price',
+        'is_on_sale',
+        'google_product_id',
+        'apple_product_id',
         'is_active',
         'validity_type',
         'validity_duration_months',
@@ -32,6 +36,8 @@ class Course extends Model
     {
         return [
             'is_active' => 'boolean',
+            'price' => 'decimal:2',
+            'is_on_sale' => 'boolean',
             'validity_duration_months' => 'integer',
             'validity_duration_days' => 'integer',
             'validity_fixed_expiry_date' => 'date',

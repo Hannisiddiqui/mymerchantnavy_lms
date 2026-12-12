@@ -58,6 +58,10 @@ class CourseResource extends Resource
                 ->helperText('The id the WordPress shop sends when this course is bought. Several ids can be separated by commas. Leave empty if it is not sold there.'),
             Toggle::make('is_active')->label('Active')->default(true)->helperText('Inactive courses are hidden from students.'),
             Textarea::make('description')->rows(3)->columnSpanFull(),
+            TextInput::make('price')->label('App price (₹)')->numeric()->minValue(0)->prefix('₹')
+                ->helperText('The one price of this course for the mobile app. Keep it the same as the WordPress price. Leave empty if it is only sold on the website.'),
+            Toggle::make('is_on_sale')->label('Sell in the app')->default(false)
+                ->helperText('Shows the course in the app Buy tab. Needs a price.'),
             FileUpload::make('thumbnail_path')->label('Thumbnail')->image()->disk('public')->directory('course-thumbnails'),
 
             Section::make('Course Validity & Expiry Rules')
