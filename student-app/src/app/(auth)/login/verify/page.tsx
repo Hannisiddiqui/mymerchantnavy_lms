@@ -14,18 +14,24 @@ const LENGTH = 6;
 
 export default function VerifyOtpPage() {
   const router = useRouter();
-  const byEmail = LOGIN_METHOD === "email";
   const [identity, setIdentity] = useState<string | null>(null);
+  const byEmail = identity ? identity.includes("@") : LOGIN_METHOD === "email";
   const [digits, setDigits] = useState<string[]>(Array(LENGTH).fill(""));
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [resendIn, setResendIn] = useState(OTP_RESEND_SECONDS);
+  const [freeOtpHint, setFreeOtpHint] = useState<string | null>(null);
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
 
   useEffect(() => {
     const stored = loginIdentity.get();
     if (!stored) router.replace("/login");
     else setIdentity(stored);
+
+    if (typeof window !== "undefined") {
+      const savedHint = window.sessionStorage.getItem("mmn_free_otp");
+      if (savedHint) setFreeOtpHint(savedHint);
+    }
   }, [router]);
 
   useEffect(() => {
@@ -35,6 +41,13 @@ export default function VerifyOtpPage() {
   }, [resendIn]);
 
   const code = digits.join("");
+
+  function applyFreeOtp() {
+    if (!freeOtpHint) return;
+    const next = freeOtpHint.slice(0, LENGTH).split("");
+    setDigits([...next, ...Array(LENGTH - next.length).fill("")]);
+    inputs.current[Math.min(next.length, LENGTH - 1)]?.focus();
+  }
 
   function setDigit(i: number, value: string) {
     const clean = value.replace(/\D/g, "");
@@ -59,6 +72,9 @@ export default function VerifyOtpPage() {
     try {
       const result = await api.auth.verifyOtp(identity, code);
       loginIdentity.clear();
+      if (typeof window !== "undefined") {
+        window.sessionStorage.removeItem("mmn_free_otp");
+      }
       if (result.requiresTwoFactor) {
         api.auth.twoFactorChallenge.set(result.challenge);
         router.replace("/login/two-step");
@@ -73,7 +89,8 @@ export default function VerifyOtpPage() {
 
   async function resend() {
     if (!identity) return;
-    await api.auth.sendOtp(identity);
+    const res = await api.auth.sendOtp(identity, !byEmail ? { channel: "whatsapp", betaOtp: true } : undefined);
+    setFreeOtpHint(res?.freeCode ?? null);
     setResendIn(OTP_RESEND_SECONDS);
     setDigits(Array(LENGTH).fill(""));
     inputs.current[0]?.focus();
@@ -92,6 +109,22 @@ export default function VerifyOtpPage() {
         We sent a 6-digit code to <span className="break-all font-semibold text-navy-900">{byEmail ? identity : `+91 ${identity}`}</span>
         {byEmail && <span className="mt-1 block text-xs">It can take a minute to arrive. Check your spam folder if you do not see it.</span>}
       </p>
+
+      {freeOtpHint && (
+        <div className="mt-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-800">
+          <div className="flex items-center gap-2">
+            <span className="font-bold">⚡ Free Instant OTP:</span>
+            <span className="font-mono text-sm font-extrabold tracking-wider">{freeOtpHint}</span>
+          </div>
+          <button
+            type="button"
+            onClick={applyFreeOtp}
+            className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white shadow-xs hover:bg-emerald-700"
+          >
+            Auto-fill
+          </button>
+        </div>
+      )}
 
       <form onSubmit={verify} className="mt-8">
         <div className="flex justify-between gap-2">

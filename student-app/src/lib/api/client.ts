@@ -53,10 +53,17 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     throw new ApiError("We can't reach the server right now. Please check your internet connection and try again in a moment.", 0);
   }
 
-  // Token expired / device logged out → back to login (not for the login screens themselves).
-  if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/auth/")) {
+  // Token expired / device logged out → back to login (only if user had a token, and not already on a login route).
+  if (
+    res.status === 401 &&
+    typeof window !== "undefined" &&
+    !path.startsWith("/auth/") &&
+    !window.location.pathname.startsWith("/login") &&
+    Boolean(tokenStore.get())
+  ) {
     tokenStore.clear();
-    window.location.href = "/login";
+    const search = (typeof window !== "undefined" && window.location.search) ? window.location.search : "?ref=portal";
+    window.location.replace(`/login${search}`);
   }
 
   const body = await res.json().catch(() => ({}));
@@ -65,7 +72,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     window.location.href = "/security-setup";
   }
   if (!res.ok) throw new ApiError(body.message ?? "Something went wrong", res.status, body.errors);
-  return body.data as T;
+  return (body.data !== undefined ? body.data : body) as T;
 }
 
 /** Small delay so loading states are visible while using mock data. */

@@ -24,17 +24,37 @@ class AttemptService
     public function __construct(private ScoringService $scoring) {}
 
     /** Starts a new attempt, or resumes the unfinished one (e.g. after the browser was closed). */
-    public function start(User $user, Test $test): TestAttempt
+    public function start(User $user, Test $test, string $timerMode = 'system', ?int $customMinutes = null): TestAttempt
     {
-        if ($test->questions()->doesntExist()) {
+        $questionsCount = $test->questions()->count();
+        if ($questionsCount === 0) {
             throw ValidationException::withMessages(['test' => 'This test has no questions yet.']);
         }
 
-        return DB::transaction(function () use ($user, $test) {
+        // Practice tests enforce at least 1 minute per question for system-allowed time.
+        $isPractice = $test->kind === \App\Enums\TestKind::Practice;
+        $systemMinutes = $isPractice
+            ? max((int) $test->duration_minutes, $questionsCount)
+            : max(1, (int) $test->duration_minutes);
+
+        $useCustom = $isPractice && $timerMode === 'custom' && $customMinutes !== null && $customMinutes >= 1;
+        $resolvedMode = $useCustom ? 'custom' : 'system';
+        $allocatedMinutes = $useCustom ? min(300, (int) $customMinutes) : $systemMinutes;
+
+        return DB::transaction(function () use ($user, $test, $resolvedMode, $allocatedMinutes) {
             $open = TestAttempt::where('user_id', $user->id)->where('test_id', $test->id)
                 ->where('status', AttemptStatus::InProgress)->lockForUpdate()->latest('id')->first();
 
             if ($open && $open->deadline_at->isFuture()) {
+                // If student explicitly chose a different timer mode or custom duration on Start screen, apply it now
+                if ($isPractice && ($open->timer_mode !== $resolvedMode || ($resolvedMode === 'custom' && (int) $open->allocated_minutes !== $allocatedMinutes))) {
+                    $open->update([
+                        'timer_mode' => $resolvedMode,
+                        'allocated_minutes' => $allocatedMinutes,
+                        'deadline_at' => now()->addMinutes($allocatedMinutes),
+                    ]);
+                }
+
                 return $open;
             }
             if ($open) {
@@ -46,8 +66,10 @@ class AttemptService
                 'test_id' => $test->id,
                 'attempt_no' => TestAttempt::where('user_id', $user->id)->where('test_id', $test->id)->count() + 1,
                 'status' => AttemptStatus::InProgress,
+                'timer_mode' => $resolvedMode,
+                'allocated_minutes' => $allocatedMinutes,
                 'started_at' => $now = now(),
-                'deadline_at' => $now->copy()->addMinutes($test->duration_minutes),
+                'deadline_at' => $now->copy()->addMinutes($allocatedMinutes),
             ]);
         });
     }

@@ -2,21 +2,118 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Calendar, CheckCircle, Clock, Layers, Tag } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowRight, Calendar, CheckCircle, Clock, CreditCard, Layers, Loader2, Tag } from "lucide-react";
 import * as api from "@/lib/api";
 import { useApi } from "@/lib/use-api";
 import type { BatchItem } from "@/types";
-import { Badge } from "@/components/ui/Badge";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ErrorState, PageSkeleton } from "@/components/ui/States";
 
+function getWindowRazorpay() {
+  if (typeof window === "undefined") return undefined;
+  return (window as unknown as {
+    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
+  }).Razorpay;
+}
+
+let razorpayScriptPromise: Promise<void> | null = null;
+function loadRazorpayCheckoutScript(): Promise<void> {
+  if (typeof window === "undefined") return Promise.reject(new Error("Browser required"));
+  if (getWindowRazorpay()) return Promise.resolve();
+  if (!razorpayScriptPromise) {
+    razorpayScriptPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://checkout.razorpay.com/v1/checkout.js";
+      s.async = true;
+      s.onload = () => resolve();
+      s.onerror = () => {
+        razorpayScriptPromise = null;
+        reject(new Error("Failed to load Razorpay checkout. Please check your internet connection."));
+      };
+      document.head.appendChild(s);
+    });
+  }
+  return razorpayScriptPromise;
+}
+
 export default function BatchesPage() {
+  const router = useRouter();
   const [selectedFilter, setSelectedFilter] = useState("All Batches");
+  const [buyingSlug, setBuyingSlug] = useState<string | null>(null);
+  const [payFeedback, setPayFeedback] = useState<{ type: "error" | "success"; text: string } | null>(null);
   const { data: config } = useApi(() => api.batches.getConfig(), []);
+  const { data: paymentConfig } = useApi(() => api.batches.getPaymentConfig(), []);
   const { data: batches, loading, error, reload } = useApi(
     () => api.batches.list(selectedFilter === "All Batches" ? undefined : selectedFilter),
     [selectedFilter]
   );
+
+  async function handleInAppBuy(batch: BatchItem) {
+    setPayFeedback(null);
+    setBuyingSlug(batch.slug);
+    try {
+      const order = await api.batches.createRazorpayOrder(batch.slug);
+      if (order.already_enrolled || order.enrolled) {
+        setPayFeedback({ type: "success", text: order.message || "Batch unlocked! Opening My Courses..." });
+        router.push(order.redirect || "/my-courses");
+        return;
+      }
+      if (!order.order_id || !order.key || !order.amount) {
+        throw new Error("Invalid Razorpay order response from server.");
+      }
+
+      await loadRazorpayCheckoutScript();
+      const RazorpayCtor = getWindowRazorpay();
+      if (!RazorpayCtor) {
+        throw new Error("Razorpay Checkout unavailable.");
+      }
+
+      const rzp = new RazorpayCtor({
+        key: order.key,
+        amount: order.amount,
+        currency: order.currency || "INR",
+        name: "My Merchant Navy",
+        description: order.batch_title || batch.title,
+        order_id: order.order_id,
+        prefill: {
+          name: order.prefill?.name || "",
+          email: order.prefill?.email || "",
+          contact: order.prefill?.contact || "",
+        },
+        theme: { color: "#1d4ed8" },
+        handler: async (response: Record<string, string>) => {
+          try {
+            const verified = await api.batches.verifyRazorpayOrder(batch.slug, {
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            });
+            setPayFeedback({ type: "success", text: verified.message || "Payment successful! Enrolling now..." });
+            reload();
+            router.push(verified.redirect || "/my-courses");
+          } catch (err) {
+            setPayFeedback({
+              type: "error",
+              text: err instanceof Error ? err.message : "Payment verification failed. Contact support if debited.",
+            });
+          } finally {
+            setBuyingSlug(null);
+          }
+        },
+        modal: {
+          ondismiss: () => setBuyingSlug(null),
+        },
+      });
+      rzp.open();
+    } catch (err) {
+      setPayFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not start payment right now.",
+      });
+      setBuyingSlug(null);
+    }
+  }
 
   const showCategories = config?.show_categories ?? true;
   const categoriesList = config?.categories && config.categories.length > 0
@@ -37,12 +134,29 @@ export default function BatchesPage() {
         ]}
         action={
           <div className="flex items-center gap-2">
+            {paymentConfig?.inapp_enabled && (
+              <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${paymentConfig.mode === "test" ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"}`}>
+                {paymentConfig.mode === "test" ? "Razorpay Test Mode" : "Instant In-App Checkout"}
+              </span>
+            )}
             <span className="hidden text-xs font-semibold text-slate-500 sm:inline-block">
               {batches.length} batch{batches.length === 1 ? "" : "es"} available
             </span>
           </div>
         }
       />
+
+      {payFeedback && (
+        <div
+          className={`rounded-xl border px-4 py-3 text-xs font-semibold ${
+            payFeedback.type === "error"
+              ? "border-red-200 bg-red-50 text-red-700"
+              : "border-emerald-200 bg-emerald-50 text-emerald-800"
+          }`}
+        >
+          {payFeedback.text}
+        </div>
+      )}
 
       {/* Filter Tabs / Categories (Toggled from Admin Panel) */}
       {showCategories && (
@@ -86,7 +200,13 @@ export default function BatchesPage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {batches.map((batch) => (
-            <BatchCard key={batch.id} batch={batch} />
+            <BatchCard
+              key={batch.id}
+              batch={batch}
+              inAppPayEnabled={Boolean(paymentConfig?.inapp_enabled)}
+              isBuying={buyingSlug === batch.slug}
+              onBuy={() => handleInAppBuy(batch)}
+            />
           ))}
         </div>
       )}
@@ -95,7 +215,17 @@ export default function BatchesPage() {
 }
 
 /** PhysicsWallah-Style Individual Batch Card */
-function BatchCard({ batch }: { batch: BatchItem }) {
+function BatchCard({
+  batch,
+  inAppPayEnabled,
+  isBuying,
+  onBuy,
+}: {
+  batch: BatchItem;
+  inAppPayEnabled: boolean;
+  isBuying: boolean;
+  onBuy: () => void;
+}) {
   const discount = batch.discountPercent || (batch.mrpPrice && batch.mrpPrice > batch.price
     ? Math.round(((batch.mrpPrice - batch.price) / batch.mrpPrice) * 100)
     : 0);
@@ -218,6 +348,25 @@ function BatchCard({ batch }: { batch: BatchItem }) {
                 <span>Enrolled</span>
                 <ArrowRight className="size-3.5" />
               </Link>
+            ) : inAppPayEnabled ? (
+              <button
+                type="button"
+                disabled={isBuying}
+                onClick={onBuy}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white px-4 py-2 text-xs font-bold shadow-xs transition whitespace-nowrap active:scale-95 cursor-pointer"
+              >
+                {isBuying ? (
+                  <>
+                    <Loader2 className="size-3.5 animate-spin" />
+                    <span>Starting Pay…</span>
+                  </>
+                ) : (
+                  <>
+                    <CreditCard className="size-3.5" />
+                    <span>{batch.price <= 0 ? "Enroll Free" : "Buy Now"}</span>
+                  </>
+                )}
+              </button>
             ) : (
               <a
                 href={batch.purchaseUrl || "https://mymerchantnavy.com/pass/"}

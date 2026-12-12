@@ -15,6 +15,12 @@ return Application::configure(basePath: dirname(__DIR__))
         // Behind Nginx / a CDN the app must trust the proxy's headers, or HTTPS links and client IPs come out wrong.
         $middleware->trustProxies(at: env('TRUSTED_PROXIES', '*'));
         $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
+        $middleware->redirectGuestsTo(function ($request) {
+            if ($request->expectsJson() || $request->is('api/*')) {
+                return null;
+            }
+            return route('login');
+        });
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

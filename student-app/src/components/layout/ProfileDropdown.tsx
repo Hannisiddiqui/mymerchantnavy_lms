@@ -24,6 +24,7 @@ import { useTheme, type Theme } from "@/components/theme/ThemeProvider";
 
 interface ProfileDropdownProps {
   user: {
+    id?: number;
     name?: string;
     nickname?: string;
     email?: string;
@@ -153,9 +154,16 @@ export function ProfileDropdown({ user }: ProfileDropdownProps) {
                 {userInitials}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-bold text-navy-950 dark:text-white">
-                  {displayName}
-                </p>
+                <div className="flex items-center justify-between gap-1">
+                  <p className="truncate text-sm font-bold text-navy-950 dark:text-white">
+                    {displayName}
+                  </p>
+                  {user?.id && (
+                    <span className="shrink-0 rounded bg-navy-100 dark:bg-slate-700 px-1.5 py-0.5 font-mono text-[10px] font-bold text-navy-700 dark:text-slate-200">
+                      ID: #{user.id}
+                    </span>
+                  )}
+                </div>
                 {user?.email && (
                   <p className="truncate text-xs text-slate-500 dark:text-slate-400" title={user.email}>
                     {user.email}

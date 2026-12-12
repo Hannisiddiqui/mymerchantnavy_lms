@@ -64,12 +64,28 @@ export function Sidebar({
   const router = useRouter();
   const [visibility, setVisibility] = useState(api.pageVisibility.getCached);
   const { data: customPages } = useApi(() => api.customPages.list(), []);
+  const [betaMode, setBetaMode] = useState(false);
 
   useEffect(() => {
     let mounted = true;
     api.pageVisibility.get().then((data) => {
       if (mounted) setVisibility(data);
     });
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("beta") === "1" || params.get("beta") === "true") {
+        try {
+          localStorage.setItem("mmn_beta_mode", "true");
+        } catch {}
+        setBetaMode(true);
+      } else {
+        try {
+          if (localStorage.getItem("mmn_beta_mode") === "true") {
+            setBetaMode(true);
+          }
+        } catch {}
+      }
+    }
     return () => {
       mounted = false;
     };
@@ -83,7 +99,11 @@ export function Sidebar({
   // Text that disappears when collapsed (desktop only)
   const label = collapsed ? "lg:hidden" : "";
 
+  const isDoubtsLive = visibility?.doubts === true;
+  const showDoubts = isDoubtsLive || betaMode;
+
   const visibleNav = sidebarNav.filter(({ href }) => {
+    if (href === "/doubts") return showDoubts;
     if (!visibility) return true;
     if (href === "/my-courses" && visibility.my_courses === false) return false;
     if (href === "/batches" && visibility.batches === false) return false;
@@ -143,6 +163,11 @@ export function Sidebar({
                 {active && <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-brand-500" />}
                 <Icon className={cn("size-5 shrink-0", active ? "text-brand-200" : "text-slate-400 group-hover:text-slate-200")} />
                 <span className={label}>{text}</span>
+                {href === "/doubts" && !isDoubtsLive && betaMode && (
+                  <span className={cn("ml-auto rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-300 ring-1 ring-amber-500/30", label)}>
+                    BETA
+                  </span>
+                )}
               </Link>
             );
           })}
@@ -187,6 +212,46 @@ export function Sidebar({
         )}
 
         <div className="mt-auto space-y-3 p-4">
+          {betaMode && !isDoubtsLive && (
+            <div className={cn("rounded-xl bg-amber-500/10 p-3 ring-1 ring-amber-500/20 text-xs", label)}>
+              <div className="flex items-center justify-between font-semibold text-amber-300">
+                <span>🧪 Beta Mode Active</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    try {
+                      localStorage.removeItem("mmn_beta_mode");
+                    } catch {}
+                    setBetaMode(false);
+                    if (pathname === "/doubts") {
+                      router.push("/my-courses");
+                    }
+                  }}
+                  className="text-[10px] text-amber-400 hover:text-white underline"
+                >
+                  Exit Beta
+                </button>
+              </div>
+              <p className="mt-1 text-[11px] text-amber-200/80">
+                You are previewing the Doubts feature before it is live for all students.
+              </p>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await api.doubts.approveDoubtsLive();
+                    await api.pageVisibility.get();
+                    window.location.reload();
+                  } catch (e: any) {
+                    alert(e?.message || "Failed to approve doubts");
+                  }
+                }}
+                className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-2 py-1.5 text-center text-[11px] font-semibold text-white shadow-sm transition hover:bg-emerald-500"
+              >
+                <span>✅ Approve & Make Live</span>
+              </button>
+            </div>
+          )}
           <div className={cn("rounded-xl bg-white/5 p-4 ring-1 ring-white/10", label)}>
             <LifeBuoy className="size-5 text-brand-200" />
             <p className="mt-2 text-sm font-semibold text-white">Need help?</p>

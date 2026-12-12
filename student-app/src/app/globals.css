@@ -8,8 +8,8 @@
  * (e.g. bg-navy-900, text-brand-600, bg-status-answered).
  */
 @theme {
-  --font-sans: var(--font-inter), "Segoe UI", Arial, sans-serif;
-  --font-display: var(--font-jakarta), var(--font-inter), sans-serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
 
   /*
    * Type weights. The fonts are variable, so these sit between the usual steps. They are lighter than the defaults
@@ -54,15 +54,54 @@ body {
 
 :root.dark,
 html.dark {
-  --color-surface: #0a0f1d;
+  --color-surface: #090e1a;
   --color-line: #1e293b;
   color-scheme: dark;
 }
 
 :root.dark body,
 html.dark body {
-  background: #0a0f1d;
+  background: #090e1a;
+  color: #e2e8f0;
+}
+
+/* Dark mode polish for shared white/navy/slate utility classes */
+html.dark .bg-white {
+  background-color: #11192c;
+}
+html.dark .bg-white\/95 {
+  background-color: rgba(17, 25, 44, 0.95);
+}
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/60 {
+  background-color: #0d1424;
+}
+html.dark .bg-slate-100 {
+  background-color: #1e293b;
+}
+html.dark .text-navy-900 {
+  color: #f8fafc;
+}
+html.dark .text-slate-700 {
+  color: #cbd5e1;
+}
+html.dark .text-slate-600 {
+  color: #94a3b8;
+}
+html.dark .text-slate-500 {
+  color: #94a3b8;
+}
+html.dark select,
+html.dark input:not([type="checkbox"]):not([type="radio"]),
+html.dark textarea {
+  background-color: #0f172a;
   color: #f1f5f9;
+  border-color: #334155;
+}
+html.dark select:focus,
+html.dark input:not([type="checkbox"]):not([type="radio"]):focus,
+html.dark textarea:focus {
+  border-color: #3b82f6;
 }
 
 /* Same families as mymerchantnavy.com (Jakarta headings, Inter text) at a calmer weight. In the base layer, so a

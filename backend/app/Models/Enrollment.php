@@ -34,6 +34,17 @@ class Enrollment extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::created(function (self $enrollment) {
+            if ($enrollment->status !== 'cancelled') {
+                $enrollment->user?->assignStudentCodeIfMissing(
+                    $enrollment->purchase_date ?? $enrollment->assigned_at ?? $enrollment->created_at
+                );
+            }
+        });
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

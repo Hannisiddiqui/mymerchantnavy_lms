@@ -5,11 +5,16 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\StudentResource\Pages;
 use App\Filament\Resources\StudentResource\RelationManagers\AttemptsRelationManager;
 use App\Filament\Resources\StudentResource\RelationManagers\CoursesRelationManager;
+use App\Filament\Support\AssignCourseAction;
+use App\Filament\Support\RemoveCourseAccessAction;
 use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\User;
 use Carbon\Carbon;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -70,16 +75,24 @@ class StudentResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            TextInput::make('email')->label('Email address')->email()->required()->unique(ignoreRecord: true)
+            TextInput::make('student_code')
+                ->label('Student ID')
+                ->disabled()
+                ->dehydrated(false)
+                ->placeholder('Assigned automatically on first course purchase')
+                ->visibleOn('edit'),
+            TextInput::make('email')->label('Email address')->email()->nullable()->unique(ignoreRecord: true)
                 ->disabled(fn (string $operation) => $operation === 'edit' && ! (auth('admin')->user()?->isSuperAdmin() ?? false))
                 ->dehydrated(fn (string $operation) => $operation !== 'edit' || (auth('admin')->user()?->isSuperAdmin() ?? false))
-                ->helperText('This is what the student logs in with: a one-time code is emailed to it. Changing it is Super Admin only (it would hand the account to a new owner).'),
-            TextInput::make('phone')->label('Mobile number (optional)')->regex('/^[6-9]\d{9}$/')->unique(ignoreRecord: true)
-                ->helperText('10 digits. Only used to contact the student.'),
+                ->helperText('Used for email login/receipts. Changing it is Super Admin only.'),
+            TextInput::make('phone')->label('Mobile number')->regex('/^[6-9]\d{9}$/')->unique(ignoreRecord: true)
+                ->helperText('10-digit Indian mobile number.'),
             Toggle::make('is_active')->label('Account active')->default(true)->inline(false)
                 ->helperText('Switch off to block this student from logging in.'),
             TextInput::make('name'),
             TextInput::make('nickname'),
+            TextInput::make('city')->label('City / State')->maxLength(120),
+            TextInput::make('age')->label('Age (Years)')->numeric()->minValue(14)->maxValue(60),
             Select::make('target_exam')->options(fn () => collect(['IMU-CET', 'Company Sponsorship Exam', 'DNS (Diploma in Nautical Science)', 'B.Tech Marine Engineering', 'GP Rating', 'ETO (Electro-Technical Officer)', 'Other'])->mapWithKeys(fn ($v) => [$v => $v])),
             TextInput::make('attempt_year')->numeric(),
         ])->columns(2);
@@ -89,6 +102,16 @@ class StudentResource extends Resource
     {
         return $table
             ->columns([
+                TextColumn::make('student_code')
+                    ->label('Student ID')
+                    ->placeholder('Not Assigned')
+                    ->sortable()
+                    ->searchable()
+                    ->badge()
+                    ->color(fn (?string $state) => filled($state) ? 'primary' : 'gray')
+                    ->weight('bold')
+                    ->copyable(),
+
                 TextColumn::make('name')
                     ->label('Student')
                     ->state(fn (User $record) => filled($record->name) ? $record->name : $record->display_name)
@@ -145,7 +168,26 @@ class StudentResource extends Resource
                     ->label('Target Exam')
                     ->toggleable()
                     ->placeholder('—')
-                    ->description(fn (User $record) => $record->attempt_year ? "Year: {$record->attempt_year}" : null),
+                    ->description(fn (User $record) => trim(implode(' • ', array_filter([
+                        $record->city ?: null,
+                        $record->age ? "Age {$record->age}" : null,
+                        $record->attempt_year ? "Year: {$record->attempt_year}" : null,
+                    ]))) ?: null),
+
+                TextColumn::make('funnel_dropoff')
+                    ->label('Pass Funnel')
+                    ->badge()
+                    ->toggleable()
+                    ->state(function (User $record) {
+                        $latest = $record->funnels()->latest('updated_at')->first();
+                        return $latest ? $latest->stageLabel() : 'Direct';
+                    })
+                    ->color(fn (string $state): string => match ($state) {
+                        'Paid & Enrolled' => 'success',
+                        'Left at Payment' => 'danger',
+                        'Details Completed', 'Payment Initiated' => 'warning',
+                        default => 'gray',
+                    }),
 
                 IconColumn::make('is_active')
                     ->label('Active')
@@ -229,6 +271,52 @@ class StudentResource extends Resource
                     ->modalCancelActionLabel('Close')
                     ->modalWidth('3xl'),
 
+                AssignCourseAction::forStudent(fn (Action $action) => $action->getRecord()),
+                RemoveCourseAccessAction::forStudent(fn (Action $action) => $action->getRecord()),
+
+                Action::make('send_lms_guide')
+                    ->label('Send LMS Guide')
+                    ->icon('heroicon-o-paper-airplane')
+                    ->color('success')
+                    ->requiresConfirmation()
+                    ->modalHeading(fn (User $record) => "Send LMS Guide to " . ($record->name ?: $record->email) . "?")
+                    ->modalDescription(fn (User $record) => "The step-by-step onboarding guide will be sent immediately to {$record->email}.")
+                    ->modalSubmitActionLabel('Send Guide Now')
+                    ->action(function (User $record) {
+                        $courses = $record->enrollments()->with('course')->get()->map(fn ($e) => $e->course?->title)->filter()->implode(', ') ?: 'Your Enrolled Courses';
+                        $portalUrl = (string) \App\Models\Setting::get('lms_access_guide_url', rtrim((string) config('lms.student_app_url', 'https://lms.mymerchantnavy.com'), '/').'/login?ref=portal');
+                        $supportEmail = (string) \App\Models\Setting::get('support_email', 'support.mymerchantnavy@gmail.com');
+                        $customNote = (string) \App\Models\Setting::get('lms_access_guide_custom_note', '');
+
+                        $guideHtml = view('emails.partials.lms-guide', [
+                            'studentEmail' => $record->email,
+                            'portalUrl' => $portalUrl,
+                            'courseTitle' => $courses,
+                            'supportEmail' => $supportEmail,
+                            'customNote' => $customNote,
+                        ])->render();
+
+                        \Illuminate\Support\Facades\Mail::to($record->email)->sendNow(new \App\Mail\PurchaseMail(
+                            'Welcome to My Merchant Navy - LMS Quick-Start Guide',
+                            $guideHtml,
+                            'LMS Quick-Start & Navigation Guide',
+                        ));
+
+                        \App\Models\ActivityLog::record(
+                            event: 'lms_guide.individual_sent',
+                            description: "Super Admin sent LMS guide to student {$record->email}",
+                            subject: $record,
+                            admin: auth('admin')->user(),
+                            student: $record
+                        );
+
+                        Notification::make()
+                            ->title('LMS Guide Sent')
+                            ->body("Guide delivered to {$record->email}.")
+                            ->success()
+                            ->send();
+                    }),
+
                 Action::make('reset2fa')->label('Reset two-step')->icon('heroicon-o-key')->color('warning')
                     ->visible(fn (User $record) => (auth('admin')->user()?->isSuperAdmin() ?? false) && $record->two_factor_confirmed_at !== null)
                     ->requiresConfirmation()
@@ -252,12 +340,76 @@ class StudentResource extends Resource
                         Notification::make()->title('Student marked inactive')->success()->send();
                     }),
 
+                Action::make('send_to_odoo_row')
+                    ->label('Send to Odoo')
+                    ->icon('heroicon-o-paper-airplane')
+                    ->color('success')
+                    ->visible(fn (User $record) => (auth('admin')->user()?->isSuperAdmin() ?? false) && ! $record->enrollments()->exists())
+                    ->action(function (User $record) {
+                        if ($record->enrollments()->exists()) {
+                            Notification::make()->title('Skipped — student already has an assigned course')->warning()->send();
+                            return;
+                        }
+                        $res = \App\Services\Odoo\OdooCrmService::syncLead([
+                            'name' => $record->name,
+                            'email' => $record->email,
+                            'phone' => $record->phone,
+                            'course' => $record->target_exam,
+                            'source' => 'LMS Student Sync',
+                        ]);
+                        Notification::make()
+                            ->title($res['ok'] ? ($res['message'] ?? 'Sent to Odoo CRM') : 'Failed to send to Odoo')
+                            ->body($res['ok'] ? null : ($res['message'] ?? null))
+                            ->color($res['ok'] ? 'success' : 'danger')
+                            ->send();
+                    }),
+
                 Action::make('activate')->label('Mark active')->icon('heroicon-o-check-circle')->color('success')
                     ->visible(fn (User $record) => ! $record->is_active)
                     ->action(function (User $record) {
                         $record->update(['is_active' => true]);
                         Notification::make()->title('Student marked active')->success()->send();
                     }),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    AssignCourseAction::bulk(),
+                    RemoveCourseAccessAction::bulk(),
+                    BulkAction::make('send_to_odoo')
+                        ->label('Send Un-Enrolled to Odoo CRM')
+                        ->icon('heroicon-o-paper-airplane')
+                        ->color('success')
+                        ->visible(fn () => auth('admin')->user()?->isSuperAdmin() ?? false)
+                        ->requiresConfirmation()
+                        ->action(function (\Illuminate\Database\Eloquent\Collection $records) {
+                            $sent = 0;
+                            $skipped = 0;
+                            foreach ($records as $student) {
+                                if ($student->enrollments()->exists()) {
+                                    $skipped++;
+                                    continue;
+                                }
+                                $res = \App\Services\Odoo\OdooCrmService::syncLead([
+                                    'name' => $student->name,
+                                    'email' => $student->email,
+                                    'phone' => $student->phone,
+                                    'course' => $student->target_exam,
+                                    'source' => 'LMS Student Sync',
+                                ]);
+                                if ($res['ok'] ?? false) {
+                                    $sent++;
+                                }
+                            }
+                            Notification::make()
+                                ->title("Sent {$sent} un-enrolled lead(s) to Odoo CRM" . ($skipped > 0 ? " ({$skipped} skipped — already assigned a course)" : ''))
+                                ->success()
+                                ->send();
+                        }),
+                    DeleteBulkAction::make()
+                        ->label('Remove Selected Students')
+                        ->visible(fn () => auth('admin')->user()?->isSuperAdmin() ?? false)
+                        ->requiresConfirmation(),
+                ]),
             ]);
     }
 

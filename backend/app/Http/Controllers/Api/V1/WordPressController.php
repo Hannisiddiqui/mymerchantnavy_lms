@@ -3,8 +3,11 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\Setting;
 use App\Services\Auth\DeviceSessionService;
 use App\Services\Auth\StudentTwoFactor;
+use App\Services\Purchases\RazorpayClient;
+use App\Services\WordPress\WordPressFunnelService;
 use App\Services\WordPress\WordPressLink;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,6 +19,32 @@ use Illuminate\Http\Request;
 class WordPressController extends Controller
 {
     public function __construct(private WordPressLink $link) {}
+
+    /** GET|POST /integrations/wordpress/config: centralized Razorpay & OTP configuration for WordPress plugins. */
+    public function syncConfig(RazorpayClient $razorpay): JsonResponse
+    {
+        return response()->json([
+            'data' => [
+                'razorpay' => $razorpay->wpSyncConfig(),
+                'otp' => [
+                    'verification_enabled' => filter_var(Setting::get('otp_verification_enabled', true), FILTER_VALIDATE_BOOLEAN),
+                    'login_method' => (string) Setting::get('login_method', config('lms.login_method', 'phone')),
+                    'registration_mode' => (string) Setting::get('registration_mode', 'phone_otp'),
+                    'beta_otp_enabled' => filter_var(Setting::get('beta_otp_login_enabled', true), FILTER_VALIDATE_BOOLEAN),
+                    'beta_otp_channel' => (string) Setting::get('beta_otp_channel', 'whatsapp'),
+                    'provider' => (string) Setting::get('otp_sms_provider', config('otp.driver', 'log')),
+                    'wp_forms_otp_enabled' => filter_var(Setting::get('wp_forms_otp_enabled', false), FILTER_VALIDATE_BOOLEAN),
+                    'wp_otp_channel' => (string) Setting::get('wp_otp_channel', Setting::get('beta_otp_channel', 'whatsapp')),
+                    'ttl_minutes' => (int) Setting::get('otp_ttl_minutes', config('otp.ttl_minutes', 10)),
+                    'resend_seconds' => (int) Setting::get('otp_resend_cooldown_seconds', config('otp.resend_after_seconds', 30)),
+                    'whatsapp_otp_ready' => Setting::get('otp_sms_provider', 'log') === 'whatsapp'
+                        && filled(Setting::get('otp_sms_api_key', ''))
+                        && filled(Setting::get('otp_sms_sender_id', '')),
+                ],
+                'synced_at' => now()->toIso8601String(),
+            ],
+        ]);
+    }
 
     /** POST /integrations/wordpress/check: check if a student exists and if they already purchased this product. */
     public function check(Request $request): JsonResponse
@@ -122,6 +151,126 @@ class WordPressController extends Controller
             'needsProfile' => $user->needsProfile(),
             'redirect' => $claims['go'],
         ]]);
+    }
+
+    /** POST /integrations/wordpress/otp/send: dispatches mobile OTP via LMS SMS gateway (or beta fallback). */
+    public function sendPhoneOtp(Request $request, WordPressFunnelService $funnel): JsonResponse
+    {
+        $data = $request->validate([
+            'phone' => ['required', 'string', 'max:20'],
+            'allow_beta_code' => ['nullable', 'boolean'],
+        ]);
+
+        $cleanPhone = WordPressFunnelService::normalizePhone($data['phone']);
+        abort_unless($cleanPhone, 422, 'Please enter a valid 10-digit Indian mobile number.');
+
+        return response()->json([
+            'data' => $funnel->sendOtp($cleanPhone, (bool) ($data['allow_beta_code'] ?? false)),
+        ]);
+    }
+
+    /** POST /integrations/wordpress/otp/verify: verifies mobile OTP, creates/links LMS student, returns returning-user resume state. */
+    public function verifyPhoneOtp(Request $request, WordPressFunnelService $funnel): JsonResponse
+    {
+        $data = $request->validate([
+            'phone' => ['required', 'string', 'max:20'],
+            'code' => ['required', 'string', 'min:4', 'max:10'],
+            'wp_user_id' => ['nullable', 'integer'],
+            'page_id' => ['nullable', 'integer'],
+            'page_slug' => ['nullable', 'string', 'max:120'],
+            'page_title' => ['nullable', 'string', 'max:191'],
+            'course_slug' => ['nullable', 'string', 'max:120'],
+            'course_title' => ['nullable', 'string', 'max:191'],
+            'product_id' => ['nullable', 'string', 'max:120'],
+            'payment_url' => ['nullable', 'string', 'max:500'],
+            'amount' => ['nullable', 'numeric', 'min:0'],
+            'require_email' => ['nullable', 'boolean'],
+        ]);
+
+        $cleanPhone = WordPressFunnelService::normalizePhone($data['phone']);
+        abort_unless($cleanPhone, 422, 'Please enter a valid 10-digit Indian mobile number.');
+
+        return response()->json([
+            'data' => $funnel->verifyOtpAndInspect($cleanPhone, trim($data['code']), $data),
+        ]);
+    }
+
+    /** POST /integrations/wordpress/funnel/stage: stores details (name, city, age, email) or payment drop-off/completion on LMS. */
+    public function recordFunnelStage(Request $request, WordPressFunnelService $funnel): JsonResponse
+    {
+        $data = $request->validate([
+            'phone' => ['required', 'string', 'max:20'],
+            'stage' => ['required', 'string', 'in:details_filled,payment_initiated,payment_abandoned,paid'],
+            'wp_user_id' => ['nullable', 'integer'],
+            'name' => ['nullable', 'string', 'max:120'],
+            'city' => ['nullable', 'string', 'max:120'],
+            'age' => ['nullable', 'integer', 'min:14', 'max:60'],
+            'email' => ['nullable', 'email:rfc', 'max:191', new \App\Rules\NotDisposableEmail()],
+            'page_id' => ['nullable', 'integer'],
+            'page_slug' => ['nullable', 'string', 'max:120'],
+            'page_title' => ['nullable', 'string', 'max:191'],
+            'course_slug' => ['nullable', 'string', 'max:120'],
+            'course_title' => ['nullable', 'string', 'max:191'],
+            'product_id' => ['nullable', 'string', 'max:120'],
+            'payment_url' => ['nullable', 'string', 'max:500'],
+            'rzp_order_id' => ['nullable', 'string', 'max:120'],
+            'rzp_payment_id' => ['nullable', 'string', 'max:120'],
+            'amount' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $cleanPhone = WordPressFunnelService::normalizePhone($data['phone']);
+        abort_unless($cleanPhone, 422, 'Please enter a valid 10-digit Indian mobile number.');
+
+        return response()->json([
+            'data' => $funnel->recordStage($cleanPhone, $data),
+        ]);
+    }
+
+    /** POST /integrations/wordpress/hub/students: unified WP+LMS dashboard listing & stats. */
+    public function hubStudents(Request $request, WordPressFunnelService $funnel): JsonResponse
+    {
+        $data = $request->validate([
+            'search' => ['nullable', 'string', 'max:120'],
+            'filter' => ['nullable', 'string', 'in:all,left_at_payment,paid,details_pending'],
+            'limit' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+
+        return response()->json(['data' => $funnel->hubStudents($data)]);
+    }
+
+    /** POST /integrations/wordpress/hub/student/update: edit LMS student / funnel status from WordPress admin. */
+    public function hubUpdateStudent(Request $request, WordPressFunnelService $funnel): JsonResponse
+    {
+        $data = $request->validate([
+            'student_id' => ['nullable', 'integer'],
+            'funnel_id' => ['nullable', 'integer'],
+            'phone' => ['nullable', 'string', 'max:20'],
+            'name' => ['nullable', 'string', 'max:120'],
+            'city' => ['nullable', 'string', 'max:120'],
+            'age' => ['nullable', 'integer', 'min:14', 'max:60'],
+            'email' => ['nullable', 'email:rfc', 'max:191'],
+            'is_active' => ['nullable', 'boolean'],
+            'stage' => ['nullable', 'string', 'in:otp_verified,details_filled,payment_initiated,payment_abandoned,paid'],
+        ]);
+
+        return response()->json(['data' => $funnel->updateFromHub($data)]);
+    }
+
+    /** POST /integrations/wordpress/hub/reminder: send recovery reminder email/SMS to dropped-off student. */
+    public function hubSendReminder(Request $request, WordPressFunnelService $funnel): JsonResponse
+    {
+        $data = $request->validate([
+            'funnel_id' => ['nullable', 'integer'],
+            'student_id' => ['nullable', 'integer'],
+            'phone' => ['nullable', 'string', 'max:20'],
+            'email' => ['nullable', 'email:rfc', 'max:191'],
+            'channel' => ['nullable', 'string', 'in:email,sms,both'],
+            'subject' => ['nullable', 'string', 'max:200'],
+            'email_html' => ['nullable', 'string', 'max:20000'],
+            'sms_text' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        return response()->json(['data' => $funnel->sendReminder($data)]);
     }
 
     private function studentRules(): array

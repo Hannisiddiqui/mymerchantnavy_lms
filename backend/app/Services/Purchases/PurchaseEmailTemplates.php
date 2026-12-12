@@ -43,6 +43,8 @@ class PurchaseEmailTemplates
             '{access_button}' => 'A "Start learning" button',
             '{details_table}' => 'A neat table with all purchase details (recommended in the admin email)',
             '{support_email}' => 'Support email address',
+            '{lms_access_guide}' => 'Complete step-by-step LMS access guide (can also be enabled for all purchases)',
+            '{guide_tutorial_url}' => 'Link to the interactive LMS visual tutorial page',
         ];
     }
 
@@ -51,7 +53,7 @@ class PurchaseEmailTemplates
         return [
             self::KEYS['student_enabled'] => '1',
             self::KEYS['student_subject'] => 'Your purchase is confirmed: {course_names}',
-            self::KEYS['student_body'] => "Hi {student_name},\n\nThank you for your purchase! Your course is ready and you can start learning right away.\n\n{details_table}\n\n{access_button}\n\nNeed help? Write to us at {support_email}.\n\nTeam My Merchant Navy",
+            self::KEYS['student_body'] => "Hi {student_name},\n\nThank you for enrolling in {course_names}! Your course access is activated and you can start preparing immediately.\n\n{details_table}\n\n{access_button}\n\n{lms_access_guide}\n\nNeed help? Reach out to us at {support_email}.\n\nFair Winds & Best Wishes,\nTeam My Merchant Navy",
             self::KEYS['admin_enabled'] => '1',
             self::KEYS['admin_recipients'] => Admin::SUPER_ADMIN_EMAIL,
             self::KEYS['admin_subject'] => 'New purchase: {student_name} bought {course_names} ({amount})',
@@ -123,6 +125,7 @@ class PurchaseEmailTemplates
             '{coupon}' => $entry?->coupon_code ? $entry->coupon_code.' (− ₹'.number_format((float) $entry->discount_amount, 2).')' : 'None',
             '{access_link}' => $link,
             '{support_email}' => (string) Setting::get('support_email', Admin::SUPER_ADMIN_EMAIL),
+            '{guide_tutorial_url}' => rtrim((string) config('lms.student_app_url', 'https://lms.mymerchantnavy.com'), '/').'/guide',
         ];
     }
 
@@ -136,6 +139,7 @@ class PurchaseEmailTemplates
             '{payment_id}' => 'pay_SAMPLE12345', '{purchase_date}' => now()->format('d M Y, h:i A'), '{coupon}' => 'WELCOME10 (− ₹500.00)',
             '{access_link}' => rtrim((string) config('lms.student_app_url'), '/').'/my-courses/1',
             '{support_email}' => (string) Setting::get('support_email', Admin::SUPER_ADMIN_EMAIL),
+            '{guide_tutorial_url}' => 'https://lms.mymerchantnavy.com/guide',
         ];
     }
 
@@ -146,18 +150,42 @@ class PurchaseEmailTemplates
         return trim(strtr($template, array_map(fn ($v) => preg_replace('/\s+/', ' ', (string) $v), $values)));
     }
 
-    /** Safe HTML for the body: the template and every value are escaped; only the table and button blocks are real HTML. */
-    public static function bodyHtml(string $template, array $values): string
+    /** Renders the complete LMS access guide HTML partial using template values. */
+    public static function lmsGuideHtml(array $values): string
     {
+        $portalUrl = (string) Setting::get('lms_access_guide_url', rtrim((string) config('lms.student_app_url', 'https://lms.mymerchantnavy.com'), '/').'/login?ref=portal');
+        $supportEmail = (string) Setting::get('support_email', Admin::SUPER_ADMIN_EMAIL);
+        $supportWhatsapp = (string) Setting::get('support_whatsapp_number', '919911223344');
+        $customNote = (string) Setting::get('lms_access_guide_custom_note', '');
+
+        return view('emails.partials.lms-guide', [
+            'studentEmail' => $values['{student_email}'] ?? '',
+            'portalUrl' => $portalUrl,
+            'courseTitle' => $values['{course_names}'] ?? 'Your Enrolled Course',
+            'supportEmail' => $values['{support_email}'] ?? $supportEmail,
+            'supportWhatsapp' => $supportWhatsapp,
+            'customNote' => $customNote,
+        ])->render();
+    }
+
+    /** Safe HTML for the body: the template and every value are escaped; only the table, button and guide blocks are real HTML. */
+    public static function bodyHtml(string $template, array $values, bool $isStudentEmail = false): string
+    {
+        $includeGuideSetting = filter_var(Setting::get('include_guide_in_purchase_email', '1'), FILTER_VALIDATE_BOOLEAN)
+            && (string) Setting::get('lms_access_guide_target', 'all_students') !== 'disabled';
+
+        $guideHtml = ($isStudentEmail && $includeGuideSetting) ? self::lmsGuideHtml($values) : '';
+        $hasExplicitGuide = str_contains($template, '{lms_access_guide}');
+
         $html = e($template);
         $safe = array_map(fn ($v) => e((string) $v), $values);
         $html = strtr($html, $safe);
 
         $rows = [
-            'Student' => $values['{student_name}'], 'Email' => $values['{student_email}'], 'Mobile' => $values['{student_phone}'],
-            'Course' => $values['{course_names}'], 'Validity' => $values['{validity}'], 'Amount' => $values['{amount}'],
-            'Payment status' => $values['{payment_status}'], 'Order ID' => $values['{order_id}'],
-            'Payment ID' => $values['{payment_id}'], 'Purchased on' => $values['{purchase_date}'], 'Coupon' => $values['{coupon}'],
+            'Student' => $values['{student_name}'] ?? '', 'Email' => $values['{student_email}'] ?? '', 'Mobile' => $values['{student_phone}'] ?? '',
+            'Course' => $values['{course_names}'] ?? '', 'Validity' => $values['{validity}'] ?? '', 'Amount' => $values['{amount}'] ?? '',
+            'Payment status' => $values['{payment_status}'] ?? '', 'Order ID' => $values['{order_id}'] ?? '',
+            'Payment ID' => $values['{payment_id}'] ?? '', 'Purchased on' => $values['{purchase_date}'] ?? '', 'Coupon' => $values['{coupon}'] ?? '',
         ];
         $table = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e2e8f0;border-radius:10px;border-collapse:separate;margin:6px 0">';
         foreach ($rows as $label => $value) {
@@ -166,10 +194,24 @@ class PurchaseEmailTemplates
         }
         $table .= '</table>';
 
-        $button = '<p style="margin:14px 0"><a href="'.e($values['{access_link}']).'" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 26px;border-radius:10px">Start learning</a></p>';
+        $button = '<p style="margin:14px 0"><a href="'.e($values['{access_link}'] ?? '#').'" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 26px;border-radius:10px">Start learning</a></p>';
 
-        $html = nl2br(strtr($html, ['{details_table}' => '@@TABLE@@', '{access_button}' => '@@BUTTON@@']), false);
+        $html = nl2br(strtr($html, [
+            '{details_table}' => '@@TABLE@@',
+            '{access_button}' => '@@BUTTON@@',
+            '{lms_access_guide}' => '@@LMS_GUIDE@@',
+        ]), false);
 
-        return strtr($html, ['@@TABLE@@' => $table, '@@BUTTON@@' => $button]);
+        $rendered = strtr($html, [
+            '@@TABLE@@' => $table,
+            '@@BUTTON@@' => $button,
+            '@@LMS_GUIDE@@' => $guideHtml,
+        ]);
+
+        if (! $hasExplicitGuide && $isStudentEmail && $includeGuideSetting) {
+            $rendered .= $guideHtml;
+        }
+
+        return $rendered;
     }
 }

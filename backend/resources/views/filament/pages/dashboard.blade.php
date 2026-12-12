@@ -58,7 +58,48 @@
             border-radius: 9999px;
             background: #2563eb;
             color: #ffffff;
+            white-space: nowrap;
+            flex-shrink: 0;
         }
+        .mmn-doubts-banner {
+            margin-bottom: 18px;
+            border-radius: 14px;
+            border: 1px solid #cbd5e1;
+            padding: 16px 20px;
+            background: #ffffff;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        }
+        .mmn-doubts-banner.is-live {
+            border-color: #a7f3d0;
+            background: linear-gradient(90deg, #ecfdf5 0%, #ffffff 55%, #ecfdf5 100%);
+        }
+        .mmn-doubts-banner.is-beta {
+            border-color: #fde68a;
+            background: linear-gradient(90deg, #fffbeb 0%, #ffffff 55%, #fffbeb 100%);
+        }
+        .dark .mmn-doubts-banner { background: #111827; border-color: #374151; }
+        .mmn-doubts-left { display: flex; align-items: flex-start; gap: 12px; min-width: 0; flex: 1 1 340px; }
+        .mmn-doubts-ico { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; flex-shrink: 0; }
+        .mmn-doubts-ico.is-live { background: #d1fae5; color: #047857; }
+        .mmn-doubts-ico.is-beta { background: #fef3c7; color: #b45309; }
+        .mmn-doubts-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-shrink: 0; }
+        .mmn-dbtn {
+            display: inline-flex; align-items: center; gap: 6px;
+            border-radius: 9px; padding: 8px 13px; font-size: 12px; font-weight: 700;
+            text-decoration: none; cursor: pointer; border: 1px solid #d1d5db;
+            background: #ffffff; color: #1f2937; white-space: nowrap; transition: all .15s;
+        }
+        .mmn-dbtn:hover { background: #f8fafc; border-color: #9ca3af; }
+        .mmn-dbtn-amber { background: #d97706; border-color: #d97706; color: #ffffff; }
+        .mmn-dbtn-amber:hover { background: #b45309; }
+        .mmn-dbtn-green { background: #059669; border-color: #059669; color: #ffffff; }
+        .mmn-dbtn-green:hover { background: #047857; }
+        .mmn-dbtn svg, .mmn-doubts-ico svg { width: 16px !important; height: 16px !important; max-width: 16px !important; max-height: 16px !important; flex-shrink: 0; }
         .mmn-stat-value {
             font-size: 26px;
             font-weight: 800;
@@ -134,7 +175,8 @@
             background: #f9fafb;
             color: #111827;
             width: 100%;
-            max-width: 240px;
+            min-width: 240px;
+            max-width: 280px;
         }
         .dark .mmn-filter-input {
             border-color: #374151;
@@ -182,6 +224,73 @@
             text-decoration: underline;
         }
     </style>
+
+    {{-- Beta Features & Go-Live Control Banner --}}
+    @php
+        $isLive = $this->isDoubtsLive;
+        $openCount = $this->openDoubtsCount;
+        $studentUrl = $this->studentAppUrl;
+    @endphp
+    <div class="mmn-doubts-banner {{ $isLive ? 'is-live' : 'is-beta' }}">
+        <div class="mmn-doubts-left">
+            <div class="mmn-doubts-ico {{ $isLive ? 'is-live' : 'is-beta' }}">
+                @if ($isLive)
+                    <x-heroicon-o-check-circle style="width:20px;height:20px;" />
+                @else
+                    <x-heroicon-o-sparkles style="width:20px;height:20px;" />
+                @endif
+            </div>
+            <div>
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                    <span class="mmn-stat-badge" style="background:{{ $isLive ? '#d1fae5' : '#fef3c7' }};color:{{ $isLive ? '#065f46' : '#92400e' }};">
+                        ● {{ $isLive ? 'DOUBTS MODULE IS LIVE' : 'DOUBTS MODULE IN BETA (HIDDEN)' }}
+                    </span>
+                    @if ($openCount > 0)
+                        <span class="mmn-stat-badge" style="background:#ffe4e6;color:#be123c;">
+                            {{ $openCount }} Open Doubt{{ $openCount > 1 ? 's' : '' }}
+                        </span>
+                    @endif
+                </div>
+                <p style="margin:5px 0 0;font-size:12px;color:#4b5563;line-height:1.45;">
+                    @if ($isLive)
+                        Doubts menu is active and visible to all students in their LMS sidebar. Click <strong>Revert to Beta Mode</strong> anytime if you wish to take it down.
+                    @else
+                        Doubts module is currently isolated in Beta mode and hidden from regular students. You can preview and test it, then push it live with one click.
+                    @endif
+                </p>
+            </div>
+        </div>
+
+        <div class="mmn-doubts-actions">
+            <a href="{{ $studentUrl }}/doubts?beta=1" target="_blank" rel="noopener noreferrer" class="mmn-dbtn">
+                <x-heroicon-o-eye style="width:15px;height:15px;color:#2563eb;" />
+                <span>Check in Student LMS</span>
+            </a>
+
+            <a href="{{ url('/admin/doubts') }}" class="mmn-dbtn">
+                <x-heroicon-o-chat-bubble-left-right style="width:15px;height:15px;color:#374151;" />
+                <span>Manage Doubts</span>
+            </a>
+
+            <button
+                type="button"
+                wire:click="toggleDoubtsLive"
+                wire:loading.attr="disabled"
+                class="mmn-dbtn {{ $isLive ? 'mmn-dbtn-amber' : 'mmn-dbtn-green' }}"
+            >
+                <span wire:loading.remove wire:target="toggleDoubtsLive" style="display:inline-flex;align-items:center;gap:6px;">
+                    @if ($isLive)
+                        <x-heroicon-o-arrow-path style="width:15px;height:15px;" />
+                        <span>Revert to Beta Mode</span>
+                    @else
+                        <x-heroicon-o-rocket-launch style="width:15px;height:15px;" />
+                        <span>Push Doubts to LIVE</span>
+                    @endif
+                </span>
+                <span wire:loading wire:target="toggleDoubtsLive">Updating...</span>
+            </button>
+        </div>
+    </div>
 
     {{-- 1. Interactive Summary Cards --}}
     <div class="mmn-stats-grid">

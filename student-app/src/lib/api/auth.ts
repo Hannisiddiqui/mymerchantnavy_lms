@@ -6,12 +6,105 @@ import { LOGIN_METHOD } from "../config";
 import { USE_MOCK, mockDelay, request, tokenStore } from "./client";
 import { readState, writeState } from "../mock/store";
 
-/** The body field the server expects: { email } or { phone }. */
-const identity = (value: string) => (LOGIN_METHOD === "phone" ? { phone: value } : { email: value.trim().toLowerCase() });
+export interface AuthConfig {
+  login_method: "email" | "phone" | "both";
+  registration_mode: "phone_otp" | "email_otp" | "both";
+  require_phone: boolean;
+  otp_verification_enabled?: boolean;
+  wp_forms_otp_enabled?: boolean;
+  wp_otp_channel?: string;
+  beta_otp_enabled?: boolean;
+  beta_otp_channel?: "whatsapp" | "phone" | "free_instant" | string;
+  otp_provider?: string;
+  whatsapp_otp_ready?: boolean;
+  razorpay?: {
+    enabled: boolean;
+    inapp_enabled: boolean;
+    wp_enabled: boolean;
+    mode: "test" | "live";
+    key_id: string;
+    currency: string;
+  };
+  maintenance_mode?: boolean;
+  maintenance_title?: string;
+  maintenance_message?: string;
+  otp_length: number;
+  otp_resend_seconds: number;
+  page_title?: string;
+  page_subtitle?: string;
+  footer_notice?: string;
+  whatsapp_support?: string;
+  alert_banner?: string;
+  banner_badge?: string;
+  banner_heading?: string;
+  banner_description?: string;
+  banner_image_url?: string;
+  banner_features?: string[];
+}
 
-export async function sendOtp(identifier: string): Promise<void> {
-  if (USE_MOCK) return mockDelay(500);
-  await request("/auth/otp/send", { method: "POST", body: JSON.stringify(identity(identifier)) });
+const isPhone = (val: string) => /^[6-9]\d{9}$/.test(val.replace(/\D/g, ""));
+
+/** The body field the server expects: { email } or { phone }. Auto-detects identifier type. */
+export const identity = (value: string) => {
+  const clean = value.trim();
+  if (isPhone(clean) || (!clean.includes("@") && /^\d+$/.test(clean))) {
+    return { phone: clean.replace(/\D/g, "") };
+  }
+  return { email: clean.toLowerCase() };
+};
+
+export async function getAuthConfig(): Promise<AuthConfig> {
+  const fallback: AuthConfig = {
+    login_method: LOGIN_METHOD,
+    registration_mode: "phone_otp",
+    require_phone: true,
+    otp_length: 6,
+    otp_resend_seconds: 30,
+  };
+
+  if (USE_MOCK) {
+    return fallback;
+  }
+  try {
+    const res = await request<AuthConfig | { data: AuthConfig }>("/auth/config");
+    if (!res) return fallback;
+    if ("login_method" in res) return res as AuthConfig;
+    if ("data" in res && res.data) return res.data as AuthConfig;
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export async function sendOtp(
+  identifier: string,
+  options?: { channel?: "email" | "phone" | "whatsapp"; betaOtp?: boolean }
+): Promise<{ freeCode?: string }> {
+  if (USE_MOCK) {
+    await mockDelay(500);
+    return {};
+  }
+  const res = await request<{ free_code?: string; data?: { free_code?: string } } | null>("/auth/otp/send", {
+    method: "POST",
+    body: JSON.stringify({
+      ...identity(identifier),
+      ...(options?.channel ? { channel: options.channel } : {}),
+      ...(options?.betaOtp ? { beta_otp: true } : {}),
+    }),
+  });
+
+  const freeCode = res?.free_code ?? res?.data?.free_code;
+  if (typeof window !== "undefined") {
+    if (freeCode) {
+      window.sessionStorage.setItem("mmn_free_otp", freeCode);
+    } else {
+      window.sessionStorage.removeItem("mmn_free_otp");
+    }
+  }
+  if (freeCode) {
+    return { freeCode };
+  }
+  return {};
 }
 
 /** After the emailed code, a student with two-step verification must still enter the code of their authenticator app. */
@@ -37,7 +130,7 @@ export async function verifyOtp(identifier: string, code: string): Promise<Login
     if (!/^\d{6}$/.test(code)) throw new Error("Enter the 6-digit code we sent you");
     const { student } = readState();
     const who = identity(identifier);
-    const same = student && (LOGIN_METHOD === "phone" ? student.phone === identifier : student.email === who.email);
+    const same = student && (who.phone ? student.phone === who.phone : student.email === who.email);
     if (!same) {
       writeState((s) => ({
         ...s,
@@ -49,40 +142,73 @@ export async function verifyOtp(identifier: string, code: string): Promise<Login
   }
   const data = await request<{ token?: string; needsProfile?: boolean; requiresTwoFactor?: boolean; challenge?: string }>("/auth/otp/verify", {
     method: "POST",
-    body: JSON.stringify({ ...identity(identifier), code, device_name: navigator.userAgent }),
+    body: JSON.stringify({ ...identity(identifier), code, device_name: typeof navigator !== "undefined" ? navigator.userAgent.slice(0, 80) : undefined }),
   });
-  if (data.requiresTwoFactor && data.challenge) return { requiresTwoFactor: true, challenge: data.challenge };
-  tokenStore.set(data.token as string);
-  return { needsProfile: Boolean(data.needsProfile) };
-}
 
-/** The second step of a login with two-step verification: the 6-digit app code, or a recovery code. */
-export async function completeTwoFactor(challenge: string, code: string): Promise<{ needsProfile: boolean }> {
-  const data = await request<{ token: string; needsProfile: boolean }>("/auth/2fa/challenge", {
-    method: "POST",
-    body: JSON.stringify({ challenge, code: code.trim() }),
-  });
-  tokenStore.set(data.token);
-  twoFactorChallenge.clear();
-  return { needsProfile: data.needsProfile };
-}
-
-/** The "go to my course" link from the WordPress site: a one-time token signs the student in without a code. */
-export async function ssoLogin(token: string): Promise<{ needsProfile: boolean; redirect: string | null; requiresTwoFactor?: boolean }> {
-  if (USE_MOCK) throw new Error("Sign-in links need the real backend.");
-  const data = await request<{ token?: string; needsProfile?: boolean; redirect: string | null; requiresTwoFactor?: boolean; challenge?: string }>("/auth/sso", {
-    method: "POST",
-    body: JSON.stringify({ token, device_name: navigator.userAgent }),
-  });
-  if (data.requiresTwoFactor && data.challenge) {
-    twoFactorChallenge.set(data.challenge, data.redirect);
-    return { needsProfile: false, redirect: data.redirect, requiresTwoFactor: true };
+  if (data?.requiresTwoFactor) {
+    twoFactorChallenge.set(data.challenge ?? "");
+    return { requiresTwoFactor: true, challenge: data.challenge ?? "" };
   }
-  tokenStore.set(data.token as string);
+
+  if (data?.token) {
+    tokenStore.set(data.token);
+  }
+  return { needsProfile: Boolean(data?.needsProfile) };
+}
+
+export async function ssoLogin(token: string): Promise<{ needsProfile: boolean; redirect?: string; requiresTwoFactor?: boolean; challenge?: string }> {
+  const data = await request<{ token?: string; needsProfile?: boolean; redirect?: string; requiresTwoFactor?: boolean; challenge?: string }>("/auth/sso", {
+    method: "POST",
+    body: JSON.stringify({ token, device_name: typeof navigator !== "undefined" ? navigator.userAgent.slice(0, 80) : undefined }),
+  });
+  if (data.requiresTwoFactor) {
+    twoFactorChallenge.set(data.challenge ?? "", data.redirect ?? null);
+    return { requiresTwoFactor: true, challenge: data.challenge ?? "", needsProfile: false };
+  }
+  if (data.token) {
+    tokenStore.set(data.token);
+  }
   return { needsProfile: Boolean(data.needsProfile), redirect: data.redirect };
 }
 
+export async function completeTwoFactor(challenge: string, code: string): Promise<{ needsProfile: boolean }> {
+  const data = await request<{ token?: string; needsProfile?: boolean }>("/auth/two-factor/challenge", {
+    method: "POST",
+    body: JSON.stringify({ challenge, code, device_name: typeof navigator !== "undefined" ? navigator.userAgent.slice(0, 80) : undefined }),
+  });
+  if (data.token) {
+    tokenStore.set(data.token);
+  }
+  twoFactorChallenge.clear();
+  return { needsProfile: Boolean(data.needsProfile) };
+}
+
+export async function submitMaintenanceLead(payload: {
+  name: string;
+  phone: string;
+  email: string;
+  course?: string;
+  notes?: string;
+}): Promise<{ captured: boolean; odoo_synced: boolean }> {
+  if (USE_MOCK) {
+    await mockDelay(300);
+    return { captured: true, odoo_synced: true };
+  }
+  const res = await request<{ captured: boolean; odoo_synced: boolean }>("/leads/maintenance-capture", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return res ?? { captured: true, odoo_synced: false };
+}
+
 export async function logout(): Promise<void> {
-  if (!USE_MOCK) await request("/auth/logout", { method: "POST" }).catch(() => undefined);
-  tokenStore.clear();
+  if (USE_MOCK) {
+    tokenStore.clear();
+    return;
+  }
+  try {
+    await request("/auth/logout", { method: "POST" });
+  } finally {
+    tokenStore.clear();
+  }
 }

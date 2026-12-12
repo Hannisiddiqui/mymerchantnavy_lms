@@ -516,9 +516,45 @@ class UCC_Dispatcher
         $contact_name = ! empty($payload['contact_name']) ? $payload['contact_name'] : (! empty($payload['full-name']) ? $payload['full-name'] : $raw_name);
         $email        = ! empty($payload['email_from']) ? $payload['email_from'] : (! empty($payload['email']) ? $payload['email'] : '');
         $phone_raw    = ! empty($payload['phone']) ? $payload['phone'] : (! empty($payload['whatsapp']) ? $payload['whatsapp'] : '');
+        if (preg_replace('/\D/', '', (string) $phone_raw) === '') {
+            foreach ($payload as $pk => $pv) {
+                if (! is_scalar($pv) || $pv === '' || strpos((string) $pk, 'meta_') === 0 || strpos((string) $pk, '_') === 0) {
+                    continue;
+                }
+                if (preg_match('/(whatsapp|phone|mobile|contact|number|tel)/i', (string) $pk) && ! preg_match('/(roll|pin|zip|age|marks|pcm|id$)/i', (string) $pk)) {
+                    if (strlen(preg_replace('/\D/', '', (string) $pv)) >= 8) {
+                        $phone_raw = (string) $pv;
+                        break;
+                    }
+                }
+            }
+        }
         $whatsapp_raw = ! empty($payload['whatsapp']) ? $payload['whatsapp'] : $phone_raw;
         $city         = ! empty($payload['city']) ? $payload['city'] : '';
+        if ($city === '') {
+            foreach ($payload as $pk => $pv) {
+                if (! is_scalar($pv) || $pv === '' || strpos((string) $pk, 'meta_') === 0 || strpos((string) $pk, '_') === 0) {
+                    continue;
+                }
+                if (preg_match('/(city|location|town|district|state|hometown)/i', (string) $pk) && strpos((string) $pk, 'email') === false) {
+                    $city = (string) $pv;
+                    break;
+                }
+            }
+        }
         $source       = ! empty($payload['source']) ? $payload['source'] : (! empty($payload['form-source']) ? $payload['form-source'] : $source_label);
+        if (! empty($payload['_channel']) && $payload['_channel'] === 'meta') {
+            $meta_parts = [$source];
+            $camp_label = ! empty($payload['meta_connection']) ? trim((string) $payload['meta_connection']) : (! empty($payload['meta_campaign_name']) ? trim((string) $payload['meta_campaign_name']) : '');
+            $form_label = ! empty($payload['meta_form_name']) ? trim((string) $payload['meta_form_name']) : '';
+            if ($camp_label !== '' && stripos($source, $camp_label) === false) {
+                $meta_parts[] = $camp_label;
+            }
+            if ($form_label !== '' && stripos($source, $form_label) === false && $form_label !== $camp_label) {
+                $meta_parts[] = $form_label;
+            }
+            $source = implode(' · ', $meta_parts);
+        }
         $eligibility  = ! empty($payload['eligibility']) ? $payload['eligibility'] : (! empty($payload['qualfied']) ? $payload['qualfied'] : (! empty($payload['qualified']) ? $payload['qualified'] : ''));
         $pcm          = ! empty($payload['pcm%']) ? $payload['pcm%'] : (! empty($payload['pcm']) ? $payload['pcm'] : (! empty($payload['pcm_percentage']) ? $payload['pcm_percentage'] : ''));
         $course       = ! empty($payload['course']) ? $payload['course'] : (! empty($payload['target_course']) ? $payload['target_course'] : '');
@@ -593,7 +629,7 @@ class UCC_Dispatcher
             : (! empty($payload['created-date']) ? (string) $payload['created-date'] : current_time('d M Y, h:i A'));
 
         $lead_values = [
-            'name'              => $raw_name . ' (' . $source_label . ')',
+            'name'              => $raw_name,
             'contact_name'      => $contact_name,
             'email_from'        => $email,
             'phone'             => $phone_clean,

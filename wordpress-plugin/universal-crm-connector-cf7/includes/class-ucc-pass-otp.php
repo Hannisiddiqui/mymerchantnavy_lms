@@ -40,10 +40,14 @@ class UCC_Pass_OTP
             'ucc_hub_payment_abandoned' => 'ajax_payment_abandoned',
             'ucc_hub_rzp_create_order'  => 'ajax_rzp_create_order',
             'ucc_hub_rzp_verify'        => 'ajax_rzp_verify',
+            'ucc_beta_otp_send'         => 'ajax_beta_otp_send',
+            'ucc_beta_otp_verify'       => 'ajax_beta_otp_verify',
         ] as $action => $method) {
             add_action('wp_ajax_' . $action, [$this, $method]);
             add_action('wp_ajax_nopriv_' . $action, [$this, $method]);
         }
+
+        add_shortcode('mmn_beta_otp_login', [$this, 'render_beta_otp_login_shortcode']);
     }
 
     /**
@@ -1003,6 +1007,170 @@ class UCC_Pass_OTP
     {
         $s = trim((string) get_option('ucc_rzp_key_secret', ''));
         return $s !== '' ? $s : trim((string) get_option('mmn_lms_rzp_key_secret', ''));
+    }
+
+    /**
+     * [mmn_beta_otp_login redirect="/pass/"] — Beta Mobile / WhatsApp OTP Login & Registration card.
+     * Prepares WordPress for upcoming WhatsApp-based login, registration, and verification.
+     */
+    public function render_beta_otp_login_shortcode($atts = [])
+    {
+        $atts = shortcode_atts([
+            'redirect' => '',
+            'title'    => 'Student Login / Register (Beta OTP)',
+        ], $atts);
+
+        if (is_user_logged_in()) {
+            $user = wp_get_current_user();
+            $lms_url = function_exists('mmn_lms_go_url') ? mmn_lms_go_url() : home_url('/pass/');
+            return '<div style="max-width:440px;margin:20px auto;padding:22px;border:1px solid #d1fae5;background:#ecfdf5;border-radius:14px;font-family:system-ui,sans-serif;">'
+                . '<div style="font-weight:700;color:#065f46;font-size:15px;margin-bottom:6px;">Signed in as ' . esc_html($user->display_name ?: $user->user_email) . '</div>'
+                . '<a href="' . esc_url($lms_url) . '" style="display:inline-block;padding:10px 18px;background:#059669;color:#fff;border-radius:8px;text-decoration:none;font-weight:700;font-size:13.5px;">Go to My Courses &rarr;</a>'
+                . '</div>';
+        }
+
+        $nonce = wp_create_nonce('ucc_beta_otp_login');
+        $ajax_url = admin_url('admin-ajax.php');
+        $redirect = esc_url_raw($atts['redirect'] ?: '');
+
+        ob_start();
+        ?>
+        <div class="mmn-beta-otp-card" style="max-width:440px;margin:20px auto;padding:26px;border:1px solid #e2e8f0;background:#fff;border-radius:16px;box-shadow:0 8px 28px rgba(15,23,42,.06);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+            <div style="display:inline-block;background:#ecfdf5;color:#047857;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;margin-bottom:10px;text-transform:uppercase;letter-spacing:.04em;">Beta &bull; WhatsApp / Mobile OTP</div>
+            <h3 style="margin:0 0 6px;font-size:20px;font-weight:800;color:#0f172a;"><?php echo esc_html($atts['title']); ?></h3>
+            <p style="margin:0 0 18px;font-size:13px;color:#64748b;">Enter your 10-digit mobile number to sign in or register instantly.</p>
+
+            <div class="mmn-beta-step-phone">
+                <label style="display:block;font-size:12.5px;font-weight:700;color:#1e293b;margin-bottom:6px;">Mobile Number</label>
+                <div style="display:flex;border:1px solid #cbd5e1;border-radius:10px;overflow:hidden;margin-bottom:12px;">
+                    <span style="background:#f8fafc;padding:10px 12px;font-weight:700;font-size:14px;color:#475569;border-right:1px solid #cbd5e1;">+91</span>
+                    <input type="tel" maxlength="10" inputmode="numeric" class="mmn-beta-phone-input" placeholder="9876543210" style="flex:1;border:0;padding:10px 12px;font-size:15px;outline:none;">
+                </div>
+                <button type="button" class="mmn-beta-send-btn" style="width:100%;padding:12px;background:#1d4ed8;color:#fff;border:0;border-radius:10px;font-weight:700;font-size:14px;cursor:pointer;">Send OTP &rarr;</button>
+            </div>
+
+            <div class="mmn-beta-step-code" style="display:none;">
+                <div class="mmn-beta-code-hint" style="display:none;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;padding:9px 12px;border-radius:8px;font-size:12.5px;font-weight:700;margin-bottom:12px;"></div>
+                <label style="display:block;font-size:12.5px;font-weight:700;color:#1e293b;margin-bottom:6px;">Enter 6-digit OTP</label>
+                <input type="text" maxlength="6" inputmode="numeric" class="mmn-beta-code-input" placeholder="123456" style="width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;font-size:18px;letter-spacing:4px;text-align:center;font-weight:800;margin-bottom:12px;">
+                <button type="button" class="mmn-beta-verify-btn" style="width:100%;padding:12px;background:#059669;color:#fff;border:0;border-radius:10px;font-weight:700;font-size:14px;cursor:pointer;">Verify &amp; Continue &rarr;</button>
+            </div>
+
+            <div class="mmn-beta-msg" style="margin-top:12px;font-size:12.5px;font-weight:600;"></div>
+        </div>
+        <script>
+        (function(){
+            document.querySelectorAll('.mmn-beta-otp-card').forEach(function(card){
+                if (card.dataset.bound) return; card.dataset.bound = '1';
+                var ajaxUrl = <?php echo wp_json_encode($ajax_url); ?>;
+                var nonce = <?php echo wp_json_encode($nonce); ?>;
+                var redirectTo = <?php echo wp_json_encode($redirect); ?>;
+                var phoneInput = card.querySelector('.mmn-beta-phone-input');
+                var codeInput = card.querySelector('.mmn-beta-code-input');
+                var stepPhone = card.querySelector('.mmn-beta-step-phone');
+                var stepCode = card.querySelector('.mmn-beta-step-code');
+                var hint = card.querySelector('.mmn-beta-code-hint');
+                var msg = card.querySelector('.mmn-beta-msg');
+                var sendBtn = card.querySelector('.mmn-beta-send-btn');
+                var verifyBtn = card.querySelector('.mmn-beta-verify-btn');
+
+                function post(action, data, cb) {
+                    var fd = new FormData();
+                    fd.append('action', action);
+                    fd.append('nonce', nonce);
+                    Object.keys(data).forEach(function(k){ fd.append(k, data[k]); });
+                    fetch(ajaxUrl, { method:'POST', credentials:'same-origin', body:fd })
+                        .then(function(r){ return r.json(); })
+                        .then(cb)
+                        .catch(function(){ msg.style.color='#b91c1c'; msg.textContent='Network error. Please try again.'; });
+                }
+
+                sendBtn.addEventListener('click', function(){
+                    var phone = (phoneInput.value || '').replace(/\D/g, '');
+                    if (!/^[6-9]\d{9}$/.test(phone)) { msg.style.color='#b91c1c'; msg.textContent='Enter a valid 10-digit mobile number.'; return; }
+                    msg.textContent = ''; sendBtn.disabled = true; sendBtn.textContent = 'Sending...';
+                    post('ucc_beta_otp_send', { phone: phone }, function(res){
+                        sendBtn.disabled = false; sendBtn.textContent = 'Send OTP \u2192';
+                        if (!res || !res.success) { msg.style.color='#b91c1c'; msg.textContent = (res && res.data && res.data.message) || 'Could not send OTP.'; return; }
+                        stepPhone.style.display = 'none';
+                        stepCode.style.display = 'block';
+                        if (res.data && res.data.beta_code) {
+                            hint.style.display = 'block';
+                            hint.textContent = 'Beta OTP: ' + res.data.beta_code;
+                            codeInput.value = res.data.beta_code;
+                        }
+                        codeInput.focus();
+                    });
+                });
+
+                verifyBtn.addEventListener('click', function(){
+                    var phone = (phoneInput.value || '').replace(/\D/g, '');
+                    var code = (codeInput.value || '').replace(/\D/g, '');
+                    if (code.length < 4) { msg.style.color='#b91c1c'; msg.textContent='Enter the OTP code.'; return; }
+                    msg.textContent = ''; verifyBtn.disabled = true; verifyBtn.textContent = 'Verifying...';
+                    post('ucc_beta_otp_verify', { phone: phone, code: code, redirect: redirectTo }, function(res){
+                        verifyBtn.disabled = false; verifyBtn.textContent = 'Verify & Continue \u2192';
+                        if (!res || !res.success) { msg.style.color='#b91c1c'; msg.textContent = (res && res.data && res.data.message) || 'Invalid OTP.'; return; }
+                        msg.style.color='#047857'; msg.textContent = 'Verified! Signing you in...';
+                        window.location.href = (res.data && res.data.redirect_url) || window.location.href;
+                    });
+                });
+            });
+        })();
+        </script>
+        <?php
+        return ob_get_clean();
+    }
+
+    public function ajax_beta_otp_send()
+    {
+        check_ajax_referer('ucc_beta_otp_login', 'nonce');
+        $phone = preg_replace('/\D/', '', (string) ($_POST['phone'] ?? ''));
+        if (! preg_match('/^[6-9]\d{9}$/', $phone)) {
+            wp_send_json_error(['message' => 'Enter a valid 10-digit Indian mobile number.'], 422);
+        }
+        $res = UCC_LMS_Bridge::post('otp/send', [
+            'phone'           => $phone,
+            'allow_beta_code' => true,
+            'channel'         => 'whatsapp',
+        ]);
+        if (is_wp_error($res)) {
+            wp_send_json_error(['message' => $res->get_error_message()], 422);
+        }
+        wp_send_json_success($res['data'] ?? $res);
+    }
+
+    public function ajax_beta_otp_verify()
+    {
+        check_ajax_referer('ucc_beta_otp_login', 'nonce');
+        $phone = preg_replace('/\D/', '', (string) ($_POST['phone'] ?? ''));
+        $code  = trim((string) ($_POST['code'] ?? ''));
+        if (! preg_match('/^[6-9]\d{9}$/', $phone) || $code === '') {
+            wp_send_json_error(['message' => 'Invalid phone number or OTP code.'], 422);
+        }
+        $res = UCC_LMS_Bridge::post('otp/verify', [
+            'phone'         => $phone,
+            'code'          => $code,
+            'require_email' => false,
+        ]);
+        if (is_wp_error($res)) {
+            wp_send_json_error(['message' => $res->get_error_message()], 422);
+        }
+        $data = $res['data'] ?? $res;
+        $student = $data['student'] ?? [];
+        $wp_user = $this->find_or_create_wp_user($phone, $student['name'] ?? '', $student['email'] ?? '');
+        if ($wp_user) {
+            wp_set_current_user($wp_user->ID);
+            wp_set_auth_cookie($wp_user->ID, true);
+        }
+        $redirect = esc_url_raw((string) ($_POST['redirect'] ?? ''));
+        if ($redirect === '' && $wp_user && function_exists('mmn_lms_login_url')) {
+            $redirect = mmn_lms_login_url($wp_user);
+        }
+        wp_send_json_success([
+            'verified'     => true,
+            'redirect_url' => $redirect ?: home_url('/pass/'),
+        ]);
     }
 }
 

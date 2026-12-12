@@ -20,15 +20,30 @@ class AttemptController extends Controller
     /** POST /api/v1/tests/{test}/attempts — starts a new attempt or resumes the unfinished one */
     public function start(Request $request, int $test): JsonResponse
     {
+        $validated = $request->validate([
+            'timer_mode' => ['nullable', 'string', 'in:system,custom'],
+            'custom_minutes' => ['nullable', 'integer', 'min:1', 'max:300'],
+        ]);
+
         $catalog = $this->catalog($request);
         $test = $catalog->findTest($test);
-        $attempt = $this->attempts->start($request->user(), $test);
+        $attempt = $this->attempts->start(
+            $request->user(),
+            $test,
+            $validated['timer_mode'] ?? 'system',
+            isset($validated['custom_minutes']) ? (int) $validated['custom_minutes'] : null,
+        );
 
         \App\Models\ActivityLog::record(
             event: 'test.attempt_started',
-            description: "Student {$request->user()->email} started attempt on test '{$test->title}'",
+            description: "Student {$request->user()->email} started attempt on test '{$test->title}' ({$attempt->timer_mode}: {$attempt->allocated_minutes}m)",
             subject: $attempt,
-            properties: ['test_id' => $test->id, 'attempt_uuid' => $attempt->uuid]
+            properties: [
+                'test_id' => $test->id,
+                'attempt_uuid' => $attempt->uuid,
+                'timer_mode' => $attempt->timer_mode,
+                'allocated_minutes' => $attempt->allocated_minutes,
+            ]
         );
 
         return $this->data($this->session($attempt, $test, $catalog->testSummary($test)));

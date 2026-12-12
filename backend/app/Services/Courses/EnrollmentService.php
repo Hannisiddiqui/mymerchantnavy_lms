@@ -34,6 +34,7 @@ class EnrollmentService
         ?string $couponCode = null,
         ?float $discountAmount = null,
         bool $sendCourseEmail = true,
+        ?bool $includeLmsGuide = null,
     ): bool {
         $actualPurchaseDate = $purchaseDate ? Carbon::parse($purchaseDate) : now();
 
@@ -41,6 +42,8 @@ class EnrollmentService
         $expiresAt = $explicitExpiresAt
             ? Carbon::parse($explicitExpiresAt)
             : $course->calculateExpiry($actualPurchaseDate);
+
+        $isAdminAction = ! $orderId && $by !== null;
 
         $existing = Enrollment::where('user_id', $student->id)
             ->where('course_id', $course->id)
@@ -54,10 +57,9 @@ class EnrollmentService
 
             $wasActive = $existing->isActive();
             $isPurchase = (bool) $orderId;
-            $isAdminRenewal = ! $orderId && $by !== null && ! $wasActive;
 
-            // Nothing to do: an admin re-assigning a course the student still has
-            if (! $isPurchase && ! $isAdminRenewal) {
+            // Nothing to do: neither a purchase nor an explicit admin action
+            if (! $isPurchase && ! $isAdminAction) {
                 return false;
             }
 
@@ -65,32 +67,36 @@ class EnrollmentService
             //  - a new paid order while the course is still active EXTENDS from the current expiry, so no paid days are lost;
             //    a lifetime enrollment stays lifetime;
             //  - an expired or cancelled enrollment starts again from the new purchase date;
-            //  - an admin re-assigning an expired course starts again from today.
+            //  - an admin re-assigning or manually updating uses the explicit expiry or recalculates from now.
             $previous = $existing->expires_at;
             if ($explicitExpiresAt) {
                 $newExpiry = Carbon::parse($explicitExpiresAt);
             } elseif ($wasActive && $isPurchase) {
                 $newExpiry = $previous === null ? null : $course->calculateExpiry($previous);
+            } elseif ($isAdminAction) {
+                $newExpiry = ($wasActive && $previous !== null) ? $course->calculateExpiry($previous) : $course->calculateExpiry(now());
             } else {
-                $newExpiry = $course->calculateExpiry($isAdminRenewal ? now() : $actualPurchaseDate);
+                $newExpiry = $course->calculateExpiry($actualPurchaseDate);
             }
 
             $existing->update([
-                'purchase_date' => $isAdminRenewal ? now() : $actualPurchaseDate,
+                'purchase_date' => $isAdminAction ? now() : $actualPurchaseDate,
                 'expires_at' => $newExpiry,
-                'purchase_type' => $isAdminRenewal ? 'assigned' : $purchaseType,
+                'purchase_type' => $isAdminAction ? 'assigned' : $purchaseType,
                 'order_id' => $orderId ?? $existing->order_id,
                 'payment_id' => $paymentId ?: $existing->payment_id,
                 'amount' => $amount ?: $existing->amount,
                 'coupon_code' => $couponCode ?: $existing->coupon_code,
                 'discount_amount' => $discountAmount ?: $existing->discount_amount,
-                'assigned_by' => $isAdminRenewal ? $by->id : $existing->assigned_by,
+                'assigned_by' => $isAdminAction ? $by->id : $existing->assigned_by,
                 'status' => 'active',
             ]);
 
+            $student->assignStudentCodeIfMissing($actualPurchaseDate);
+
             ActivityLog::record(
                 event: 'enrollment.renewed',
-                description: "Course '{$course->title}' renewed for {$student->name} ({$student->email}) until ".($newExpiry ? $newExpiry->format('d M Y') : 'Lifetime').($orderId ? " (Order #{$orderId})" : ' (by admin)').'.',
+                description: "Course '{$course->title}' ".($isAdminAction ? 'manually updated/assigned by admin' : 'renewed')." for {$student->name} ({$student->email}) until ".($newExpiry ? $newExpiry->format('d M Y') : 'Lifetime').($orderId ? " (Order #{$orderId})" : ' (by admin)').'.',
                 subject: $existing,
                 properties: [
                     'course_id' => $course->id,
@@ -99,13 +105,13 @@ class EnrollmentService
                     'previous_expires_at' => $previous?->toIso8601String(),
                     'expires_at' => $newExpiry?->toIso8601String(),
                     'purchase_type' => $purchaseType,
-                    'policy' => $wasActive && $isPurchase ? 'extended_from_current_expiry' : 'restarted',
+                    'policy' => $wasActive && $isPurchase ? 'extended_from_current_expiry' : ($isAdminAction ? 'admin_assigned' : 'restarted'),
                 ],
                 admin: $by,
                 student: $student
             );
 
-            $student->notify(new CourseAssigned($course, $newExpiry, renewed: true, sendEmail: $sendCourseEmail));
+            $student->notify(new CourseAssigned($course, $newExpiry, renewed: true, sendEmail: $sendCourseEmail, includeLmsGuide: $includeLmsGuide, isManualAssignment: $isAdminAction));
 
             return true;
         }
@@ -140,12 +146,12 @@ class EnrollmentService
             student: $student
         );
 
-        $student->notify(new CourseAssigned($course, $expiresAt, sendEmail: $sendCourseEmail));
+        $student->notify(new CourseAssigned($course, $expiresAt, sendEmail: $sendCourseEmail, includeLmsGuide: $includeLmsGuide, isManualAssignment: $isAdminAction));
 
         return true;
     }
 
-    public function remove(User $student, Course $course, ?Admin $by = null): void
+    public function remove(User $student, Course $course, ?Admin $by = null, ?string $reason = null): void
     {
         $enrollment = Enrollment::where('user_id', $student->id)->where('course_id', $course->id)->first();
         if ($enrollment) {
@@ -153,9 +159,13 @@ class EnrollmentService
 
             ActivityLog::record(
                 event: 'enrollment.removed',
-                description: "Revoked access to '{$course->title}' from {$student->name} ({$student->email}).",
+                description: "Revoked access to '{$course->title}' from {$student->name} ({$student->email})" . ($reason ? " (Reason: {$reason})" : '') . '.',
                 subject: $course,
-                properties: ['course_id' => $course->id, 'student_id' => $student->id],
+                properties: array_filter([
+                    'course_id' => $course->id,
+                    'student_id' => $student->id,
+                    'reason' => $reason,
+                ]),
                 admin: $by,
                 student: $student
             );

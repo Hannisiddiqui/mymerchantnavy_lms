@@ -3,6 +3,8 @@
 namespace App\Filament\Resources\CourseResource\Pages;
 
 use App\Filament\Resources\CourseResource;
+use App\Filament\Support\AssignCourseAction;
+use App\Filament\Support\RemoveCourseAccessAction;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
 
@@ -12,6 +14,10 @@ class ListCourses extends ListRecords
 
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make()->label('New course')];
+        return [
+            AssignCourseAction::global(),
+            RemoveCourseAccessAction::global(),
+            CreateAction::make()->label('New course'),
+        ];
     }
 }

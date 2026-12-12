@@ -6,6 +6,7 @@ use App\Mail\PurchaseMail;
 use App\Models\ActivityLog;
 use App\Models\Setting;
 use App\Services\Purchases\PurchaseEmailTemplates as T;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -35,6 +36,10 @@ class PurchaseEmailSettings extends Page
 
     public ?array $data = [];
 
+    public ?string $individual_guide_email = '';
+
+    public ?string $individual_guide_course = '';
+
     public static function canAccess(): bool
     {
         return auth('admin')->user()?->isSuperAdmin() ?? false;
@@ -55,6 +60,10 @@ class PurchaseEmailSettings extends Page
             'admin_recipients' => T::get('admin_recipients'),
             'admin_subject' => T::get('admin_subject'),
             'admin_body' => T::get('admin_body'),
+            'include_guide_in_purchase_email' => filter_var(Setting::get('include_guide_in_purchase_email', '1'), FILTER_VALIDATE_BOOLEAN),
+            'lms_access_guide_target' => (string) Setting::get('lms_access_guide_target', 'all_students'),
+            'lms_access_guide_url' => (string) Setting::get('lms_access_guide_url', rtrim((string) config('lms.student_app_url', 'https://lms.mymerchantnavy.com'), '/').'/login?ref=portal'),
+            'lms_access_guide_custom_note' => (string) Setting::get('lms_access_guide_custom_note', ''),
         ];
     }
 
@@ -93,7 +102,46 @@ class PurchaseEmailSettings extends Page
                         Toggle::make('student_enabled')->label('Send this email')->default(true)->columnSpanFull(),
                         TextInput::make('student_subject')->label('Subject')->required()->live(onBlur: true)->columnSpanFull(),
                         Textarea::make('student_body')->label('Message')->rows(9)->required()->live(onBlur: true)->columnSpanFull()
-                            ->helperText('Plain text. {access_button} adds the “Start learning” button.'),
+                            ->helperText('Plain text. {access_button} adds the “Start learning” button. {lms_access_guide} places the step-by-step LMS guide (or enable it globally below).'),
+                    ]),
+
+                Section::make('Student LMS Access Guide')
+                    ->description('Configure the clean 3-step onboarding guide (OTP login instructions, course navigation, and support links) sent to students.')
+                    ->icon('heroicon-o-book-open')
+                    ->schema([
+                        Toggle::make('include_guide_in_purchase_email')
+                            ->label('Include LMS Guide in Student Purchase Confirmation Email')
+                            ->default(true)
+                            ->live()
+                            ->helperText('Turn ON to automatically include this LMS guide in purchase confirmation emails. Turn OFF to send purchase confirmation receipts only.')
+                            ->columnSpanFull(),
+
+                        Select::make('lms_access_guide_target')
+                            ->label('When to Send the LMS Guide')
+                            ->options([
+                                'all_students' => 'Both Webhook Purchases & Manual Course Assignments',
+                                'manual_only' => 'Manual Course Assignments Only',
+                                'disabled' => 'Disabled (Do not include guide in automated emails)',
+                            ])
+                            ->default('all_students')
+                            ->required()
+                            ->live()
+                            ->helperText('Choose which automated flows include the onboarding guide.')
+                            ->columnSpanFull(),
+
+                        TextInput::make('lms_access_guide_url')
+                            ->label('LMS Portal Login URL')
+                            ->default(rtrim((string) config('lms.student_app_url', 'https://lms.mymerchantnavy.com'), '/').'/login?ref=portal')
+                            ->required()
+                            ->helperText('The student portal link provided in the guide and email buttons.')
+                            ->columnSpanFull(),
+
+                        Textarea::make('lms_access_guide_custom_note')
+                            ->label('Optional Custom Academy Note / Instructions')
+                            ->placeholder('e.g. Please ensure you enter the same email you registered with. On mobile phones, open in Google Chrome or Safari.')
+                            ->rows(3)
+                            ->helperText('Optional extra notice or tips appended to the LMS guide.')
+                            ->columnSpanFull(),
                     ]),
             ]);
     }
@@ -111,8 +159,23 @@ class PurchaseEmailSettings extends Page
 
         return [
             'subject' => T::subject((string) ($this->data[$who.'_subject'] ?? ''), $values),
-            'html' => T::bodyHtml((string) ($this->data[$who.'_body'] ?? ''), $values),
+            'html' => T::bodyHtml((string) ($this->data[$who.'_body'] ?? ''), $values, isStudentEmail: $who === 'student'),
         ];
+    }
+
+    /** HTML preview of the LMS Access Guide as sent to students. */
+    public function previewGuide(): string
+    {
+        $values = T::sampleValues();
+
+        return view('emails.partials.lms-guide', [
+            'studentEmail' => $values['{student_email}'],
+            'portalUrl' => (string) ($this->data['lms_access_guide_url'] ?? 'https://lms.mymerchantnavy.com/login?ref=portal'),
+            'courseTitle' => $values['{course_names}'],
+            'supportEmail' => (string) Setting::get('support_email', 'support.mymerchantnavy@gmail.com'),
+            'supportWhatsapp' => (string) Setting::get('support_whatsapp_number', '919911223344'),
+            'customNote' => (string) ($this->data['lms_access_guide_custom_note'] ?? ''),
+        ])->render();
     }
 
     public function save(): void
@@ -128,14 +191,77 @@ class PurchaseEmailSettings extends Page
         Setting::set($keys['student_subject'], $d['student_subject'], 'Subject of the student purchase email.');
         Setting::set($keys['student_body'], $d['student_body'], 'Body of the student purchase email.');
 
+        Setting::set('include_guide_in_purchase_email', $d['include_guide_in_purchase_email'] ? '1' : '0', 'Include LMS access guide in purchase confirmation emails.');
+        Setting::set('lms_access_guide_target', (string) ($d['lms_access_guide_target'] ?? 'all_students'), 'When to include the LMS access guide: manual_only, all_students, or disabled.');
+        Setting::set('lms_access_guide_url', (string) ($d['lms_access_guide_url'] ?? 'https://lms.mymerchantnavy.com/login?ref=portal'), 'Student portal login URL in the access guide.');
+        Setting::set('lms_access_guide_custom_note', (string) ($d['lms_access_guide_custom_note'] ?? ''), 'Optional extra notes in student LMS access guide.');
+
         ActivityLog::record(
             event: 'purchase_emails.updated',
-            description: 'Super Admin updated the purchase email settings.',
-            properties: ['admin_recipients' => $d['admin_recipients'], 'admin_enabled' => (bool) $d['admin_enabled'], 'student_enabled' => (bool) $d['student_enabled']],
+            description: 'Super Admin updated the purchase email and LMS guide settings.',
+            properties: [
+                'admin_recipients' => $d['admin_recipients'],
+                'admin_enabled' => (bool) $d['admin_enabled'],
+                'student_enabled' => (bool) $d['student_enabled'],
+                'include_guide_in_purchase_email' => (bool) $d['include_guide_in_purchase_email'],
+                'lms_access_guide_target' => $d['lms_access_guide_target'] ?? 'all_students',
+            ],
             admin: auth('admin')->user()
         );
 
-        Notification::make()->title('Purchase emails saved')->body('New purchases will use this wording and these recipients.')->success()->send();
+        Notification::make()->title('Email settings saved')->body('Course assignment and purchase emails will use these settings.')->success()->send();
+    }
+
+    public function sendIndividualGuide(): void
+    {
+        $email = trim((string) $this->individual_guide_email);
+        if (empty($email) || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            Notification::make()->title('Invalid Email Address')->body('Please enter a valid student email address.')->danger()->send();
+            return;
+        }
+
+        $courseTitle = trim((string) $this->individual_guide_course) ?: 'Your Enrolled Course';
+        $portalUrl = (string) Setting::get('lms_access_guide_url', rtrim((string) config('lms.student_app_url', 'https://lms.mymerchantnavy.com'), '/').'/login?ref=portal');
+        $supportEmail = (string) Setting::get('support_email', 'support.mymerchantnavy@gmail.com');
+        $customNote = (string) Setting::get('lms_access_guide_custom_note', '');
+
+        $guideHtml = view('emails.partials.lms-guide', [
+            'studentEmail' => $email,
+            'portalUrl' => $portalUrl,
+            'courseTitle' => $courseTitle,
+            'supportEmail' => $supportEmail,
+            'customNote' => $customNote,
+        ])->render();
+
+        try {
+            Mail::to($email)->sendNow(new PurchaseMail(
+                'Welcome to My Merchant Navy - LMS Quick-Start Guide',
+                $guideHtml,
+                'LMS Quick-Start & Navigation Guide',
+            ));
+
+            ActivityLog::record(
+                event: 'lms_guide.individual_sent',
+                description: "Super Admin dispatched individual LMS guide to {$email}",
+                properties: ['recipient' => $email, 'course' => $courseTitle],
+                admin: auth('admin')->user()
+            );
+
+            $this->individual_guide_email = '';
+            $this->individual_guide_course = '';
+
+            Notification::make()
+                ->title('LMS Guide Sent Successfully')
+                ->body("The navigation guide email was delivered to {$email}.")
+                ->success()
+                ->send();
+        } catch (\Throwable $e) {
+            Notification::make()
+                ->title('Could not send email')
+                ->body($e->getMessage())
+                ->danger()
+                ->send();
+        }
     }
 
     public function resetToDefault(): void
@@ -143,6 +269,10 @@ class PurchaseEmailSettings extends Page
         foreach (T::defaults() as $key => $value) {
             Setting::set($key, $value);
         }
+        Setting::set('lms_access_guide_target', 'all_students');
+        Setting::set('lms_access_guide_url', rtrim((string) config('lms.student_app_url', 'https://lms.mymerchantnavy.com'), '/').'/login?ref=portal');
+        Setting::set('lms_access_guide_custom_note', '');
+
         $this->form->fill($this->currentValues());
 
         Notification::make()->title('Default wording restored')->success()->send();

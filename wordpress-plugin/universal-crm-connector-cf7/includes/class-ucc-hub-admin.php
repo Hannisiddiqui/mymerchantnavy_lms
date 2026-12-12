@@ -36,6 +36,9 @@ class UCC_Hub_Admin
             'ucc_hub_sweep_reminders'         => 'ajax_sweep_reminders',
             'ucc_hub_update_student'          => 'ajax_update_student',
             'ucc_hub_fetch_students'          => 'ajax_fetch_students',
+            'ucc_hub_save_pass_product'       => 'ajax_save_pass_product',
+            'ucc_hub_delete_pass_product'     => 'ajax_delete_pass_product',
+            'ucc_hub_clear_all_cache'         => 'ajax_clear_all_cache',
         ] as $action => $method) {
             add_action('wp_ajax_' . $action, [$this, $method]);
         }
@@ -70,6 +73,88 @@ class UCC_Hub_Admin
         ]);
     }
 
+    public function ajax_save_pass_product()
+    {
+        $this->guard_ajax();
+        $pass_id = sanitize_title((string) ($_POST['pass_id'] ?? ''));
+        $title   = sanitize_text_field((string) ($_POST['title'] ?? ''));
+        $price   = is_numeric($_POST['price'] ?? '') ? (float) $_POST['price'] : -1;
+
+        if ($pass_id === '' || $title === '' || $price < 0) {
+            wp_send_json_error(['message' => __('Please provide a valid Pass ID, Course Title, and Price.', 'universal-crm-connector-cf7')], 422);
+        }
+
+        $raw   = (string) get_option('mmn_lms_products', '');
+        $lines = preg_split('/\r\n|\r|\n/', $raw);
+        $out   = [];
+        $found = false;
+        foreach ($lines as $line) {
+            $trim = trim($line);
+            if ($trim === '') {
+                continue;
+            }
+            $parts = array_map('trim', explode('|', $trim));
+            if ($parts[0] === $pass_id) {
+                $out[] = $pass_id . ' | ' . $title . ' | ' . (int) round($price);
+                $found = true;
+            } else {
+                $out[] = $trim;
+            }
+        }
+        if (! $found) {
+            $out[] = $pass_id . ' | ' . $title . ' | ' . (int) round($price);
+        }
+        update_option('mmn_lms_products', implode("\n", $out));
+
+        wp_send_json_success([
+            'message' => sprintf(__('Saved "%s" (₹%s) to Razorpay! Now set WordPress Product ID = %s in LMS Course settings.', 'universal-crm-connector-cf7'), $title, number_format($price, 0), $pass_id),
+        ]);
+    }
+
+    public function ajax_delete_pass_product()
+    {
+        $this->guard_ajax();
+        $pass_id = sanitize_title((string) ($_POST['pass_id'] ?? ''));
+        if ($pass_id === '') {
+            wp_send_json_error(['message' => __('Invalid Pass ID.', 'universal-crm-connector-cf7')], 422);
+        }
+        $raw   = (string) get_option('mmn_lms_products', '');
+        $lines = preg_split('/\r\n|\r|\n/', $raw);
+        $out   = [];
+        foreach ($lines as $line) {
+            $trim = trim($line);
+            if ($trim === '') {
+                continue;
+            }
+            $parts = array_map('trim', explode('|', $trim));
+            if ($parts[0] !== $pass_id) {
+                $out[] = $trim;
+            }
+        }
+        update_option('mmn_lms_products', implode("\n", $out));
+        wp_send_json_success(['message' => sprintf(__('Removed "%s" from Razorpay passes.', 'universal-crm-connector-cf7'), $pass_id)]);
+    }
+
+    public function ajax_clear_all_cache()
+    {
+        $this->guard_ajax();
+        global $wpdb;
+        if (function_exists('wp_cache_flush')) {
+            wp_cache_flush();
+        }
+        $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '\_transient\_%' OR option_name LIKE '\_site\_transient\_%'");
+        do_action('litespeed_purge_all');
+        if (class_exists('\Elementor\Plugin') && isset(\Elementor\Plugin::$instance->files_manager)) {
+            \Elementor\Plugin::$instance->files_manager->clear_cache();
+        }
+        if (function_exists('wp_cache_clear_cache')) {
+            wp_cache_clear_cache();
+        }
+        wp_send_json_success([
+            'message' => __('All WordPress, Transients, LiteSpeed & Elementor caches cleared!', 'universal-crm-connector-cf7'),
+        ]);
+    }
+
     public function ajax_regenerate_beta_token()
     {
         $this->guard_ajax();
@@ -91,6 +176,9 @@ class UCC_Hub_Admin
 
         $admin_preview = ! empty($_POST['admin_auto_preview']) ? 'yes' : 'no';
         $global_otp    = ! empty($_POST['global_forms_otp']) ? 'yes' : 'no';
+        $forms_channel = in_array(($_POST['forms_otp_channel'] ?? 'whatsapp'), ['whatsapp', 'email', 'both'], true)
+            ? sanitize_key($_POST['forms_otp_channel'])
+            : 'whatsapp';
         $beta_helper   = ! empty($_POST['otp_beta_helper']) ? 'yes' : 'no';
         $advance_ms    = max(500, min(5000, (int) ($_POST['auto_advance_ms'] ?? 2000)));
         $rate_phone    = max(2, min(30, (int) ($_POST['rate_limit_phone'] ?? 5)));
@@ -98,6 +186,7 @@ class UCC_Hub_Admin
 
         update_option('ucc_hub_admin_auto_preview', $admin_preview);
         update_option('ucc_global_forms_otp_enabled', $global_otp);
+        update_option('ucc_forms_otp_channel', $forms_channel);
         update_option('ucc_otp_beta_helper', $beta_helper);
         update_option('ucc_otp_auto_advance_ms', $advance_ms);
         update_option('ucc_hub_rate_limit_phone_15m', $rate_phone);
@@ -430,6 +519,7 @@ class UCC_Hub_Admin
 
         $admin_auto_preview = get_option('ucc_hub_admin_auto_preview', 'yes') === 'yes';
         $global_forms_otp   = get_option('ucc_global_forms_otp_enabled', 'yes') === 'yes';
+        $forms_otp_channel  = get_option('ucc_forms_otp_channel', 'whatsapp');
         $otp_beta_helper    = get_option('ucc_otp_beta_helper', 'yes') === 'yes';
         $auto_advance_ms    = (int) get_option('ucc_otp_auto_advance_ms', 2000);
         $rate_phone         = (int) get_option('ucc_hub_rate_limit_phone_15m', 5);
@@ -501,6 +591,9 @@ class UCC_Hub_Admin
                 </p>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+                <button type="button" id="uccBtnClearAllCache" class="ucc-hub-btn ucc-hub-btn-ghost" title="Clear WordPress, LiteSpeed, Transients &amp; Elementor cache">
+                    &#129529; <?php esc_html_e('Clear All WP Cache', 'universal-crm-connector-cf7'); ?>
+                </button>
                 <?php if ($is_draft) : ?>
                     <button type="button" id="uccBtnToggleHubMode" data-next-mode="live" class="ucc-hub-btn ucc-hub-btn-live">
                         &#10003; <?php esc_html_e('Deploy Live in 1 Click', 'universal-crm-connector-cf7'); ?>
@@ -536,6 +629,118 @@ class UCC_Hub_Admin
                 <button type="button" class="button" id="uccRegenBetaBtn">
                     &#8635; <?php esc_html_e('Regenerate Private Token', 'universal-crm-connector-cf7'); ?>
                 </button>
+            </div>
+        </div>
+
+        <!-- Easy Non-Technical Interactive Razorpay & Custom Pass Page Builder -->
+        <?php
+        $raw_products = (string) get_option('mmn_lms_products', '');
+        $parsed_products = [];
+        foreach (preg_split('/\r\n|\r|\n/', $raw_products) as $line) {
+            $part = array_map('trim', explode('|', $line));
+            if (count($part) >= 3 && $part[0] !== '' && is_numeric($part[2])) {
+                $parsed_products[$part[0]] = [
+                    'id'    => $part[0],
+                    'title' => $part[1],
+                    'price' => (float) $part[2],
+                ];
+            }
+        }
+        ?>
+        <div class="ucc-box" style="margin-bottom:22px;background:#f8fafc;border:1px solid #cbd5e1;border-left:4px solid #2563eb;border-radius:10px;padding:20px 22px;">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;">
+                <div>
+                    <h2 style="margin:0;font-size:17px;color:#0f172a;">&#128216; <?php esc_html_e('Easy Razorpay & Custom Pass Page Builder (No Coding Needed)', 'universal-crm-connector-cf7'); ?></h2>
+                    <p style="margin:4px 0 0;font-size:13px;color:#475569;">
+                        <?php esc_html_e('Created a new course or mock test in LMS? Add it below in 1 click, then paste the generated button into your custom Pass HTML page.', 'universal-crm-connector-cf7'); ?>
+                    </p>
+                </div>
+                <a href="<?php echo esc_url(admin_url('options-general.php?page=mmn-lms-sync')); ?>" class="button" style="font-weight:600;">
+                    <?php esc_html_e('Advanced: Settings → LMS link', 'universal-crm-connector-cf7'); ?> &rarr;
+                </a>
+            </div>
+
+            <div class="ucc-hub-grid" style="background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:16px;margin-bottom:16px;">
+                <div>
+                    <div class="ucc-hub-field" style="margin-bottom:10px;">
+                        <label for="ucc_quick_pass_title"><?php esc_html_e('1. Course / Pass Name', 'universal-crm-connector-cf7'); ?></label>
+                        <input type="text" id="ucc_quick_pass_title" placeholder="e.g. IMU CET Mock Tests 2027">
+                    </div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">
+                        <div class="ucc-hub-field">
+                            <label for="ucc_quick_pass_id"><?php esc_html_e('2. Pass ID (auto-filled)', 'universal-crm-connector-cf7'); ?></label>
+                            <input type="text" id="ucc_quick_pass_id" placeholder="e.g. imu-cet-mock-2027-pass">
+                        </div>
+                        <div class="ucc-hub-field">
+                            <label for="ucc_quick_pass_price"><?php esc_html_e('3. Price (INR ₹)', 'universal-crm-connector-cf7'); ?></label>
+                            <input type="number" id="ucc_quick_pass_price" min="0" step="1" placeholder="1499">
+                        </div>
+                    </div>
+                    <div class="ucc-hub-field" style="margin-bottom:12px;">
+                        <label for="ucc_quick_pass_btn_label"><?php esc_html_e('4. Button Text (Optional)', 'universal-crm-connector-cf7'); ?></label>
+                        <input type="text" id="ucc_quick_pass_btn_label" value="Get Mock Test Bundle Now →">
+                    </div>
+                    <button type="button" id="uccSaveQuickPassBtn" class="ucc-hub-btn ucc-hub-btn-primary">
+                        &#10003; <?php esc_html_e('Save Pass to Razorpay', 'universal-crm-connector-cf7'); ?>
+                    </button>
+                </div>
+
+                <div style="display:flex;flex-direction:column;justify-content:space-between;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:14px;">
+                    <div>
+                        <strong style="display:block;font-size:13px;color:#0f172a;margin-bottom:6px;"><?php esc_html_e('How to put this on your Custom Coded Pass Page:', 'universal-crm-connector-cf7'); ?></strong>
+                        <ol style="margin:0 0 12px;padding-left:18px;font-size:12.5px;line-height:1.6;color:#334155;">
+                            <li><?php esc_html_e('Click "Save Pass to Razorpay" on the left.', 'universal-crm-connector-cf7'); ?></li>
+                            <li><?php esc_html_e('In LMS Admin (api.mymerchantnavy.com) → Edit Course → set "WordPress Product ID" to the exact Pass ID.', 'universal-crm-connector-cf7'); ?></li>
+                            <li><?php esc_html_e('Paste this button HTML into your Pass card (keep class="... mmn-buy" and data-product="..."):', 'universal-crm-connector-cf7'); ?></li>
+                        </ol>
+                        <textarea id="uccQuickPassHtmlPreview" readonly rows="2" style="width:100%;font-family:ui-monospace,monospace;font-size:12px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:8px;color:#0f172a;">&lt;button type="button" class="cta-btn mmn-buy" data-product="imu-cet-mock-2027-pass"&gt;Get Mock Test Bundle Now →&lt;/button&gt;</textarea>
+                    </div>
+                    <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+                        <button type="button" class="button ucc-copy-text-btn" data-copy-el="#uccQuickPassHtmlPreview">&#128203; <?php esc_html_e('Copy HTML Button', 'universal-crm-connector-cf7'); ?></button>
+                        <button type="button" class="button ucc-copy-shortcode-btn">&#128203; <?php esc_html_e('Copy [mmn_buy] Shortcode', 'universal-crm-connector-cf7'); ?></button>
+                    </div>
+                </div>
+            </div>
+
+            <?php if (! empty($parsed_products)) : ?>
+                <div style="background:#fff;border:1px solid #e2e8f0;border-radius:10px;overflow-x:auto;">
+                    <table class="widefat striped" style="border:0;">
+                        <thead>
+                            <tr>
+                                <th><?php esc_html_e('Pass ID (set this in LMS Course)', 'universal-crm-connector-cf7'); ?></th>
+                                <th><?php esc_html_e('Course / Pass Title', 'universal-crm-connector-cf7'); ?></th>
+                                <th><?php esc_html_e('Razorpay Price', 'universal-crm-connector-cf7'); ?></th>
+                                <th><?php esc_html_e('Quick Copy for Custom Pass Page', 'universal-crm-connector-cf7'); ?></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($parsed_products as $prod) :
+                                $btn_html = '<button type="button" class="cta-btn mmn-buy" data-product="' . esc_attr($prod['id']) . '">Get Online Pass →</button>';
+                                $sc_text  = '[mmn_buy product="' . esc_attr($prod['id']) . '" text="Get Online Pass →"]';
+                            ?>
+                                <tr>
+                                    <td><code><?php echo esc_html($prod['id']); ?></code></td>
+                                    <td><strong><?php echo esc_html($prod['title']); ?></strong></td>
+                                    <td><strong>&#8377;<?php echo esc_html(number_format($prod['price'], 0)); ?></strong></td>
+                                    <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                                        <button type="button" class="button button-small ucc-copy-raw" data-raw="<?php echo esc_attr($btn_html); ?>">Copy HTML Button</button>
+                                        <button type="button" class="button button-small ucc-copy-raw" data-raw="<?php echo esc_attr($sc_text); ?>">Copy Shortcode</button>
+                                        <button type="button" class="button button-small ucc-delete-pass-btn" data-pass-id="<?php echo esc_attr($prod['id']); ?>" style="color:#b91c1c;">Remove</button>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+
+            <div style="margin-top:14px;padding:12px 14px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+                <div style="font-size:12.5px;color:#065f46;">
+                    <strong>&#9889; <?php esc_html_e('Beta WhatsApp / Mobile OTP Login Ready:', 'universal-crm-connector-cf7'); ?></strong>
+                    <?php esc_html_e('Use shortcode', 'universal-crm-connector-cf7'); ?> <code>[mmn_beta_otp_login]</code>
+                    <?php esc_html_e('on any WordPress page (LMS also has the Beta WhatsApp/Mobile OTP tab active at /login).', 'universal-crm-connector-cf7'); ?>
+                </div>
+                <button type="button" class="button button-small ucc-copy-raw" data-raw="[mmn_beta_otp_login]">Copy [mmn_beta_otp_login]</button>
             </div>
         </div>
 
@@ -727,10 +932,18 @@ class UCC_Hub_Admin
                         <label style="display:flex;gap:8px;align-items:flex-start;margin-bottom:10px;">
                             <input type="checkbox" name="global_forms_otp" value="1" <?php checked($global_forms_otp); ?>>
                             <span>
-                                <strong><?php esc_html_e('Require Mobile OTP on ALL WordPress Forms (CF7 & WPForms)', 'universal-crm-connector-cf7'); ?></strong><br>
-                                <span class="ucc-hub-hint"><?php esc_html_e('Any form asking for mobile/WhatsApp auto-advances in 2s to OTP verification and creates/links the student LMS account with cryptographic proof.', 'universal-crm-connector-cf7'); ?></span>
+                                <strong><?php esc_html_e('Enable OTP Verification on ALL WordPress Forms (CF7 & WPForms)', 'universal-crm-connector-cf7'); ?></strong><br>
+                                <span class="ucc-hub-hint"><?php esc_html_e('Turn ON/OFF OTP verification for leads on WordPress forms. Auto-advances in 2s to OTP verification and creates/links the student LMS account.', 'universal-crm-connector-cf7'); ?></span>
                             </span>
                         </label>
+                        <div style="margin-bottom:12px;">
+                            <label for="ucc_forms_otp_channel" style="display:block;font-weight:700;font-size:12.5px;margin-bottom:4px;"><?php esc_html_e('WordPress Form OTP Channel', 'universal-crm-connector-cf7'); ?></label>
+                            <select name="forms_otp_channel" id="ucc_forms_otp_channel" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;">
+                                <option value="whatsapp" <?php selected($forms_otp_channel, 'whatsapp'); ?>><?php esc_html_e('WhatsApp OTP (Recommended for verified leads)', 'universal-crm-connector-cf7'); ?></option>
+                                <option value="email" <?php selected($forms_otp_channel, 'email'); ?>><?php esc_html_e('Email OTP', 'universal-crm-connector-cf7'); ?></option>
+                                <option value="both" <?php selected($forms_otp_channel, 'both'); ?>><?php esc_html_e('Both (WhatsApp + Email)', 'universal-crm-connector-cf7'); ?></option>
+                            </select>
+                        </div>
                         <label style="display:flex;gap:8px;align-items:flex-start;margin-bottom:10px;">
                             <input type="checkbox" name="admin_auto_preview" value="1" <?php checked($admin_auto_preview); ?>>
                             <span>
@@ -1469,6 +1682,75 @@ class UCC_Hub_Admin
                     $('#uccReminderModal').removeClass('open');
                     notify(d.message, false);
                     setTimeout(function () { location.reload(); }, 700);
+                });
+            });
+
+            // Quick Pass & Razorpay Builder
+            function updateQuickPassSnippet() {
+                var pid = ($('#ucc_quick_pass_id').val() || 'your-pass-id').trim();
+                var lbl = ($('#ucc_quick_pass_btn_label').val() || 'Get Online Pass →').trim();
+                $('#uccQuickPassHtmlPreview').val('<button type="button" class="cta-btn mmn-buy" data-product="' + pid + '">' + lbl + '</button>');
+            }
+            $('#ucc_quick_pass_title').on('input', function () {
+                var slug = ($(this).val() || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+                if (slug && !$('#ucc_quick_pass_id').data('manual')) {
+                    $('#ucc_quick_pass_id').val(slug + (slug.endsWith('-pass') ? '' : '-pass'));
+                }
+                updateQuickPassSnippet();
+            });
+            $('#ucc_quick_pass_id').on('input', function () {
+                $(this).data('manual', $(this).val().trim() !== '');
+                updateQuickPassSnippet();
+            });
+            $('#ucc_quick_pass_btn_label').on('input', updateQuickPassSnippet);
+
+            $('#uccSaveQuickPassBtn').on('click', function () {
+                var title = ($('#ucc_quick_pass_title').val() || '').trim();
+                var pid   = ($('#ucc_quick_pass_id').val() || '').trim();
+                var price = ($('#ucc_quick_pass_price').val() || '').trim();
+                if (!title || !pid || price === '') return notify('Please enter Pass Name, Pass ID, and Price.', true);
+                postHub('ucc_hub_save_pass_product', { pass_id: pid, title: title, price: price }, function (err, d) {
+                    if (err) return notify(err, true);
+                    notify(d.message, false);
+                    setTimeout(function () { location.reload(); }, 600);
+                });
+            });
+
+            $(document).on('click', '.ucc-delete-pass-btn', function () {
+                var pid = $(this).data('pass-id');
+                if (!window.confirm('Remove "' + pid + '" from Razorpay passes?')) return;
+                postHub('ucc_hub_delete_pass_product', { pass_id: pid }, function (err, d) {
+                    if (err) return notify(err, true);
+                    notify(d.message, false);
+                    setTimeout(function () { location.reload(); }, 500);
+                });
+            });
+
+            $(document).on('click', '.ucc-copy-text-btn', function () {
+                var txt = $($(this).data('copy-el')).val();
+                if (navigator.clipboard) navigator.clipboard.writeText(txt);
+                notify('Copied HTML button code to clipboard!', false);
+            });
+            $(document).on('click', '.ucc-copy-shortcode-btn', function () {
+                var pid = ($('#ucc_quick_pass_id').val() || 'your-pass-id').trim();
+                var lbl = ($('#ucc_quick_pass_btn_label').val() || 'Get Online Pass →').trim();
+                var sc = '[mmn_buy product="' + pid + '" text="' + lbl + '"]';
+                if (navigator.clipboard) navigator.clipboard.writeText(sc);
+                notify('Copied shortcode: ' + sc, false);
+            });
+            $(document).on('click', '.ucc-copy-raw', function () {
+                var raw = $(this).data('raw') || '';
+                if (navigator.clipboard) navigator.clipboard.writeText(raw);
+                notify('Copied to clipboard!', false);
+            });
+
+            $('#uccBtnClearAllCache').on('click', function () {
+                var $btn = $(this);
+                $btn.prop('disabled', true);
+                postHub('ucc_hub_clear_all_cache', {}, function (err, d) {
+                    $btn.prop('disabled', false);
+                    if (err) return notify(err, true);
+                    notify(d.message, false);
                 });
             });
         });

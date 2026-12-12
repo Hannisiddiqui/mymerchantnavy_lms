@@ -11,6 +11,7 @@ use App\Models\ChapterContent;
 use App\Models\Course;
 use App\Models\CurriculumItem;
 use App\Models\LiveClass;
+use App\Models\MockTestFolder;
 use App\Models\Note;
 use App\Models\PdfDocument;
 use App\Models\Subject;
@@ -41,7 +42,10 @@ class CourseOutline
     {
         return $course->curriculum()
             ->with(['item' => fn (MorphTo $morph) => $morph
-                ->morphWith([Subject::class => ['chapters.contents.contentable', 'chapters.test' => fn ($q) => $q->withCount('questions')]])
+                ->morphWith([
+                    Subject::class => ['chapters.contents.contentable', 'chapters.test' => fn ($q) => $q->withCount('questions')],
+                    MockTestFolder::class => ['tests' => fn ($q) => $q->withCount('questions')],
+                ])
                 ->morphWithCount([Test::class => ['questions']])])
             ->get()
             ->filter(fn (CurriculumItem $entry) => $entry->item !== null)
@@ -54,11 +58,15 @@ class CourseOutline
         $allChapters = $subjects->flatMap->chapters;
         $chapters = $allChapters->reject->isMockTest();
 
+        $standaloneMocks = $entries->pluck('item')->filter(fn ($i) => $i instanceof Test)->count();
+        $folderMocks = $entries->pluck('item')->filter(fn ($i) => $i instanceof MockTestFolder)->sum(fn ($f) => $f->tests->count());
+        $chapterMocks = $allChapters->filter->isMockTest()->count();
+
         return [
             'subjects' => $subjects->count(),
             'chapters' => $chapters->count(),
             'contents' => $chapters->flatMap->contents->count(),
-            'mockTests' => $entries->pluck('item')->filter(fn ($i) => $i instanceof Test)->count() + $allChapters->filter->isMockTest()->count(),
+            'mockTests' => $standaloneMocks + $folderMocks + $chapterMocks,
             'emptyChapters' => $chapters->filter(fn ($c) => $c->contents->isEmpty())->count(),
         ];
     }
@@ -122,8 +130,104 @@ class CourseOutline
             $entry->delete();
             if ($item instanceof Subject) {
                 $this->deleteSubject($item);
+            } elseif ($item instanceof MockTestFolder) {
+                $this->deleteMockTestFolder($item);
             }
         });
+    }
+
+    public function addMockTestFolder(Course $course, string $title, ?string $description = null, ?int $afterEntryId = null): MockTestFolder
+    {
+        $folder = $course->mockTestFolders()->create(['title' => $title, 'description' => $description]);
+        $this->placeEntry($course, $folder, $afterEntryId);
+
+        return $folder;
+    }
+
+    public function updateMockTestFolder(MockTestFolder $folder, array $data): void
+    {
+        $folder->update(['title' => $data['title'], 'description' => $data['description'] ?? null]);
+    }
+
+    public function deleteMockTestFolder(MockTestFolder $folder): void
+    {
+        DB::transaction(function () use ($folder) {
+            Test::where('mock_test_folder_id', $folder->id)->update(['mock_test_folder_id' => null, 'folder_position' => 0]);
+            CurriculumItem::where('item_type', $folder->getMorphClass())->where('item_id', $folder->id)->delete();
+            $folder->delete();
+        });
+    }
+
+    public function addTestToFolder(MockTestFolder $folder, Test $test): void
+    {
+        DB::transaction(function () use ($folder, $test) {
+            CurriculumItem::where('item_type', $test->getMorphClass())->where('item_id', $test->id)->delete();
+            $maxPos = $folder->tests()->max('folder_position') ?? -1;
+            $test->update([
+                'course_id' => $folder->course_id,
+                'mock_test_folder_id' => $folder->id,
+                'folder_position' => $maxPos + 1,
+            ]);
+        });
+    }
+
+    public function removeTestFromFolder(Test $test): void
+    {
+        DB::transaction(function () use ($test) {
+            $courseId = $test->course_id;
+            $test->update(['mock_test_folder_id' => null, 'folder_position' => 0]);
+            $course = Course::find($courseId);
+            if ($course) {
+                $this->placeEntry($course, $test, null);
+            }
+        });
+    }
+
+    public function reorderFolderTests(MockTestFolder $folder, array $testIds): void
+    {
+        DB::transaction(function () use ($folder, $testIds) {
+            foreach (array_values($testIds) as $pos => $id) {
+                $test = Test::where('course_id', $folder->course_id)->whereKey($id)->first();
+                if ($test) {
+                    CurriculumItem::where('course_id', $folder->course_id)->where('item_type', $test->getMorphClass())->where('item_id', $test->id)->delete();
+                    $test->update([
+                        'mock_test_folder_id' => $folder->id,
+                        'folder_position' => $pos,
+                    ]);
+                }
+            }
+        });
+    }
+
+    public function addMultipleTestsToFolder(MockTestFolder $folder, array $testIds): void
+    {
+        DB::transaction(function () use ($folder, $testIds) {
+            $maxPos = $folder->tests()->max('folder_position') ?? -1;
+            foreach ($testIds as $testId) {
+                $test = Test::where('course_id', $folder->course_id)->whereKey($testId)->first();
+                if ($test) {
+                    CurriculumItem::where('course_id', $folder->course_id)->where('item_type', $test->getMorphClass())->where('item_id', $test->id)->delete();
+                    $maxPos++;
+                    $test->update([
+                        'mock_test_folder_id' => $folder->id,
+                        'folder_position' => $maxPos,
+                    ]);
+                }
+            }
+        });
+    }
+
+    /** Mock tests in this course that can be added/moved to the given folder */
+    public function availableMockTestsForFolder(MockTestFolder $folder): Collection
+    {
+        return Test::where('course_id', $folder->course_id)
+            ->where('kind', TestKind::Mock)
+            ->where(function ($q) use ($folder) {
+                $q->whereNull('mock_test_folder_id')
+                  ->orWhere('mock_test_folder_id', '!=', $folder->id);
+            })
+            ->orderBy('title')
+            ->get();
     }
 
     /** @param  array<int,string>  $entryIds  CurriculumItem ids in their new order */

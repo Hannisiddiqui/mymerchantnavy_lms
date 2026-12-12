@@ -51,6 +51,7 @@ class AppServiceProvider extends ServiceProvider
             'student_note' => Models\StudentNote::class,
             'subject' => Models\Subject::class,
             'test' => Models\Test::class,
+            'mock_test_folder' => Models\MockTestFolder::class,
             'pdf' => Models\PdfDocument::class,
             'video' => Models\Video::class,
             'live_class' => Models\LiveClass::class,

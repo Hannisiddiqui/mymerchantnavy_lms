@@ -4,9 +4,11 @@ namespace App\Filament\Pages;
 
 use App\Models\Course;
 use App\Models\Enrollment;
+use App\Models\Setting;
 use App\Models\TestAttempt;
 use App\Models\User;
 use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Filament\Pages\Dashboard as BaseDashboard;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -42,6 +44,96 @@ class Dashboard extends BaseDashboard implements HasTable
     public ?int $selectedCourse = null;
 
     public string $searchQuery = '';
+
+    public function getIsDoubtsLiveProperty(): bool
+    {
+        return filter_var(Setting::get('doubts_live', Setting::get('page_visibility_doubts', '0')), FILTER_VALIDATE_BOOLEAN);
+    }
+
+    public function getOpenDoubtsCountProperty(): int
+    {
+        return Schema::hasTable('doubts') ? \App\Models\Doubt::where('status', 'open')->count() : 0;
+    }
+
+    public function getStudentAppUrlProperty(): string
+    {
+        return rtrim((string) config('lms.student_app_url', 'https://lms.mymerchantnavy.com'), '/');
+    }
+
+    public function toggleDoubtsLive(): void
+    {
+        $curr = $this->isDoubtsLive;
+        $next = ! $curr;
+        Setting::set('doubts_live', $next ? '1' : '0', 'Doubts live state');
+        Setting::set('page_visibility_doubts', $next ? '1' : '0', 'Doubts page visibility in student menu');
+
+        Notification::make()
+            ->title($next ? '🚀 Doubts Module is now LIVE for all students!' : '🟡 Doubts Module reverted to Beta testing mode.')
+            ->body($next ? 'Every enrolled student can now see "Doubts" in their LMS sidebar.' : 'Doubts is now hidden from regular students (only visible via Beta link or super admin).')
+            ->success()
+            ->send();
+    }
+
+    protected function getHeaderActions(): array
+    {
+        $isLive = filter_var(Setting::get('doubts_live', Setting::get('page_visibility_doubts', '1')), FILTER_VALIDATE_BOOLEAN);
+
+        return [
+            Action::make('toggle_doubts_live')
+                ->label($isLive ? 'Doubts: Live for Students' : 'Push Doubts to Live')
+                ->color($isLive ? 'success' : 'primary')
+                ->icon($isLive ? 'heroicon-o-check-circle' : 'heroicon-o-rocket-launch')
+                ->tooltip($isLive ? 'Doubts is active for all enrolled students. Click to switch back to Beta mode.' : 'Currently in Beta. Click to immediately make Doubts visible to all students on the LMS!')
+                ->action(function () {
+                    $curr = filter_var(Setting::get('doubts_live', Setting::get('page_visibility_doubts', '1')), FILTER_VALIDATE_BOOLEAN);
+                    $next = ! $curr;
+                    Setting::set('doubts_live', $next ? '1' : '0', 'Doubts live state');
+                    Setting::set('page_visibility_doubts', $next ? '1' : '0', 'Doubts page visibility in student menu');
+
+                    Notification::make()
+                        ->title($next ? 'Doubts Module is now LIVE for all students!' : 'Doubts Module reverted to Beta testing mode.')
+                        ->body($next ? 'Enrolled students can now see "Doubts" in their LMS sidebar.' : 'Doubts is now hidden from regular students (accessible via Beta link / Super Admin).')
+                        ->success()
+                        ->send();
+                }),
+
+            Action::make('check_doubts_beta')
+                ->label('Preview Student LMS')
+                ->color('info')
+                ->icon('heroicon-o-arrow-top-right-on-square')
+                ->tooltip('Open the Student LMS directly in a new tab with Beta Mode active to test Doubts immediately.')
+                ->url(fn () => rtrim((string) config('lms.student_app_url', 'http://localhost:3000'), '/') . '/doubts?beta=1')
+                ->openUrlInNewTab(),
+
+            Action::make('clear_lms_cache')
+                ->label('Clear Entire LMS Cache')
+                ->color('warning')
+                ->icon('heroicon-o-arrow-path')
+                ->tooltip('Clears Laravel config, route, view, API cache, and refreshes the Student LMS frontend.')
+                ->action(function () {
+                    \Illuminate\Support\Facades\Artisan::call('optimize:clear');
+                    \Illuminate\Support\Facades\Cache::flush();
+
+                    $restartFile = '/home/u563028037/domains/lms.mymerchantnavy.com/hbuilds/current/nodejs/tmp/restart.txt';
+                    if (is_dir(dirname($restartFile))) {
+                        @touch($restartFile);
+                    }
+
+                    $studentUrl = rtrim((string) config('lms.student_app_url', 'https://lms.mymerchantnavy.com'), '/');
+                    try {
+                        \Illuminate\Support\Facades\Http::timeout(4)->get($studentUrl . '/login');
+                    } catch (\Throwable $e) {
+                        // Best-effort warmup
+                    }
+
+                    Notification::make()
+                        ->title('🧹 Entire LMS Cache Cleared!')
+                        ->body('Backend API, Filament Admin, and Student LMS frontend have been refreshed.')
+                        ->success()
+                        ->send();
+                }),
+        ];
+    }
 
     public function getWidgets(): array
     {
@@ -136,6 +228,14 @@ class Dashboard extends BaseDashboard implements HasTable
                 'desc' => TestAttempt::real()->whereNotNull('submitted_at')->count() . ' total test attempts',
                 'color' => 'indigo',
             ],
+            'open_doubts' => [
+                'key' => 'open_doubts',
+                'label' => 'Open Doubts & Chats',
+                'count' => (Schema::hasTable('doubts') ? \App\Models\Doubt::where('status', 'open')->count() : 0)
+                    + (Schema::hasTable('support_queries') ? \App\Models\SupportQuery::where('status', 'open')->count() : 0),
+                'desc' => 'Pending faculty & support replies',
+                'color' => 'amber',
+            ],
         ];
     }
 
@@ -146,6 +246,7 @@ class Dashboard extends BaseDashboard implements HasTable
             'free' => 'Free Course Students',
             'no_course' => 'Students Without a Course',
             'active_enrollments' => 'Active Enrollments (Valid Access)',
+            'open_doubts' => 'Students with Open Doubts / Chats',
             'expired_enrollments' => 'Expired Enrollments',
             'today' => 'Registered Today',
             default => 'All Registered Students',
@@ -173,6 +274,7 @@ class Dashboard extends BaseDashboard implements HasTable
                     'no_course' => $query->withoutCourses(),
                     'active_enrollments' => $hasExpiresAt ? $query->withActiveEnrollment() : $query,
                     'expired_enrollments' => $hasExpiresAt ? $query->withExpiredEnrollment() : $query,
+                    'open_doubts' => $query->where(fn ($q) => $q->whereHas('doubts', fn ($dq) => $dq->where('status', 'open'))->orWhereHas('supportQueries', fn ($sq) => $sq->where('status', 'open'))),
                     'today' => $query->whereDate('created_at', today()),
                     default => $query,
                 };

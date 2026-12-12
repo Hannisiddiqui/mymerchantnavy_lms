@@ -11,8 +11,10 @@
             <td align="center">
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:460px;background:#ffffff;border-radius:16px;border:1px solid #e5e9f0">
                     <tr>
-                        <td style="padding:28px 28px 8px">
-                            <div style="font-size:18px;font-weight:700;color:#0b1e3d">My Merchant <span style="color:#2563eb">Navy</span></div>
+                        <td style="padding:24px 28px 14px;border-bottom:1px solid #f1f5f9">
+                            <a href="https://mymerchantnavy.com" target="_blank" style="display:inline-block;text-decoration:none">
+                                <img src="https://mymerchantnavy.com/wp-content/uploads/2026/07/mmn-brand-logo-cropped.png" alt="My Merchant Navy" width="165" height="30" style="display:block;height:30px;width:165px;max-width:100%;border:0">
+                            </a>
                         </td>
                     </tr>
                     <tr>

@@ -12,6 +12,7 @@ use App\Models\ContentProgress;
 use App\Models\Course;
 use App\Models\CurriculumItem;
 use App\Models\LiveClass;
+use App\Models\MockTestFolder;
 use App\Models\Subject;
 use App\Models\Test;
 use App\Models\TestAttempt;
@@ -50,8 +51,15 @@ class StudentCatalog
     /** @return Collection<int,int> */
     public function courseIds(): Collection
     {
-        return $this->courseIds ??= $this->user->enrollments()
-            ->active()
+        if ($this->courseIds !== null) {
+            return $this->courseIds;
+        }
+
+        $query = $this->user->hasNonExpiringAccess()
+            ? $this->user->enrollments()->where('status', '!=', 'cancelled')
+            : $this->user->enrollments()->active();
+
+        return $this->courseIds = $query
             ->whereHas('course', fn ($q) => $q->where('is_active', true))
             ->pluck('course_id');
     }
@@ -72,12 +80,28 @@ class StudentCatalog
         $course = $this->accessibleCourse($id);
 
         $curriculum = $course->curriculum()
-            ->with(['item' => fn ($morph) => $morph->morphWith([Subject::class => ['chapters.contents.contentable']])])
+            ->with(['item' => fn ($morph) => $morph->morphWith([
+                Subject::class => ['chapters.contents.contentable'],
+                MockTestFolder::class => ['tests' => fn ($q) => $q->withCount('questions')->with('course')],
+            ])])
             ->get()
             ->map(function (CurriculumItem $entry) {
                 $item = $entry->item;
                 if ($item instanceof Subject) {
                     return ['kind' => 'subject', 'subject' => $this->subjectSummary($item)];
+                }
+                if ($item instanceof MockTestFolder) {
+                    $tests = $item->tests->filter->is_published->map(fn (Test $t) => $this->testSummary($t))->values()->all();
+
+                    return [
+                        'kind' => 'mock_test_folder',
+                        'folder' => [
+                            'id' => $item->id,
+                            'title' => $item->title,
+                            'description' => $item->description ?? '',
+                            'tests' => $tests,
+                        ],
+                    ];
                 }
                 if ($item instanceof Test && $item->is_published) {
                     return ['kind' => 'test', 'test' => $this->testSummary($item)];
@@ -165,7 +189,7 @@ class StudentCatalog
         $test = Test::with('course')->withCount('questions')->where('is_published', true)->findOrFail($id);
 
         $enrollment = $this->enrollments()->get($test->course_id);
-        if ($enrollment && $enrollment->isExpired()) {
+        if (! $this->user->hasNonExpiringAccess() && $enrollment && $enrollment->isExpired()) {
             abort(403, "Your access to this course test expired on {$enrollment->expires_at->format('d M Y')}. Please renew your course access to continue.");
         }
 
@@ -178,6 +202,9 @@ class StudentCatalog
     {
         $stats = $this->testStats()->get($test->id);
         $questions = $test->questions_count ?? $test->questions()->count();
+        $durationMinutes = $test->kind === TestKind::Practice
+            ? max((int) $test->duration_minutes, (int) $questions)
+            : (int) $test->duration_minutes;
 
         return [
             'id' => $test->id,
@@ -186,7 +213,7 @@ class StudentCatalog
             'courseId' => $test->course_id,
             'courseTitle' => $test->course->title,
             'questionsCount' => $questions,
-            'durationMinutes' => $test->duration_minutes,
+            'durationMinutes' => $durationMinutes,
             'marksCorrect' => $test->marks_correct,
             'marksWrong' => $test->marks_wrong,
             'totalMarks' => $questions * $test->marks_correct,
@@ -201,7 +228,7 @@ class StudentCatalog
     private function accessibleCourse(int $id): Course
     {
         $enrollment = $this->enrollments()->get($id);
-        if ($enrollment && $enrollment->isExpired()) {
+        if (! $this->user->hasNonExpiringAccess() && $enrollment && $enrollment->isExpired()) {
             abort(403, "Your access to this course expired on {$enrollment->expires_at->format('d M Y')}. Please renew your course access to continue.");
         }
 
@@ -225,6 +252,7 @@ class StudentCatalog
         $mock = $course->tests()->where('kind', TestKind::Mock)->where('is_published', true)->count();
 
         $enrollment = $this->enrollments()->get($course->id);
+        $nonExpiring = $this->user->hasNonExpiringAccess();
 
         return [
             'id' => $course->id,
@@ -239,10 +267,10 @@ class StudentCatalog
             'progressPercent' => $contentIds->isEmpty() ? 0 : (int) round($done / $contentIds->count() * 100),
             'assignedAt' => $enrollment?->assigned_at?->toIso8601String(),
             'purchaseDate' => $enrollment?->purchase_date?->toIso8601String(),
-            'expiresAt' => $enrollment?->expires_at?->toIso8601String(),
+            'expiresAt' => $nonExpiring ? null : $enrollment?->expires_at?->toIso8601String(),
             'purchaseType' => $enrollment?->purchase_type ?? 'assigned',
-            'remainingDuration' => $enrollment?->remainingDuration(),
-            'isExpired' => $enrollment?->isExpired() ?? false,
+            'remainingDuration' => $nonExpiring ? 'Lifetime Access' : $enrollment?->remainingDuration(),
+            'isExpired' => $nonExpiring ? false : ($enrollment?->isExpired() ?? false),
         ];
     }
 

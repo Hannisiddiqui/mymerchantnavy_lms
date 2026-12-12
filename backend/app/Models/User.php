@@ -9,6 +9,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\HasApiTokens;
 
 /**
@@ -21,12 +24,16 @@ class User extends Authenticatable
     use HasApiTokens, HasFactory, Notifiable;
 
     protected $fillable = [
+        'student_code',
         'wordpress_user_id',
         'phone',
+        'city',
+        'age',
         'name',
         'nickname',
         'email',
         'email_verified_at',
+        'phone_verified_at',
         'target_exam',
         'attempt_year',
         'profile_completed_at',
@@ -40,8 +47,10 @@ class User extends Authenticatable
     protected function casts(): array
     {
         return [
+            'age' => 'integer',
             'attempt_year' => 'integer',
             'email_verified_at' => 'datetime',
+            'phone_verified_at' => 'datetime',
             'profile_completed_at' => 'datetime',
             'is_active' => 'boolean',
             'two_factor_secret' => 'encrypted',
@@ -63,6 +72,57 @@ class User extends Authenticatable
             if ($student->wasChanged('is_active') && ! $student->is_active) {
                 $student->tokens()->delete();
             }
+        });
+    }
+
+    /**
+     * Assign a permanent MMNYYMMNNNN student ID on first course purchase/enrollment.
+     * Students who only register without purchasing a course keep student_code = null.
+     */
+    public function assignStudentCodeIfMissing(?\DateTimeInterface $purchaseAt = null): ?string
+    {
+        if (! Schema::hasColumn('users', 'student_code')) {
+            return null;
+        }
+
+        if ($this->is_preview || str_contains((string) $this->email, '@preview.')) {
+            return null;
+        }
+
+        if (filled($this->student_code)) {
+            return $this->student_code;
+        }
+
+        return Cache::lock('mmn_assign_student_code', 5)->block(5, function () use ($purchaseAt) {
+            $fresh = self::query()->find($this->id);
+            if (! $fresh || filled($fresh->student_code)) {
+                return $fresh?->student_code;
+            }
+
+            return DB::transaction(function () use ($fresh, $purchaseAt) {
+                $maxSeq = DB::table('users')
+                    ->whereNotNull('student_code')
+                    ->pluck('student_code')
+                    ->map(function ($code) {
+                        if (preg_match('/^MMN\d{4}(\d+)$/', (string) $code, $m)) {
+                            return (int) $m[1];
+                        }
+
+                        return 0;
+                    })
+                    ->max();
+
+                $nextSeq = ((int) ($maxSeq ?? 0)) + 1;
+                $dt = $purchaseAt
+                    ? \Carbon\Carbon::parse($purchaseAt)->setTimezone('Asia/Kolkata')
+                    : now('Asia/Kolkata');
+
+                $code = 'MMN'.$dt->format('ym').str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
+                $fresh->forceFill(['student_code' => $code])->saveQuietly();
+                $this->student_code = $code;
+
+                return $code;
+            });
         });
     }
 
@@ -90,19 +150,39 @@ class User extends Authenticatable
             ->withTimestamps();
     }
 
+    /** Whether this account has non-expiring course access (admin preview or matching Admin email). */
+    public function hasNonExpiringAccess(): bool
+    {
+        if ($this->is_preview) {
+            return true;
+        }
+
+        return filled($this->email) && Admin::where('email', $this->email)->exists();
+    }
+
     public function activeCourses(): BelongsToMany
     {
-        return $this->courses()
-            ->where(function (Builder $q) {
+        $query = $this->courses()
+            ->where('enrollments.status', '!=', 'cancelled');
+
+        if (! $this->hasNonExpiringAccess()) {
+            $query->where(function (Builder $q) {
                 $q->whereNull('enrollments.expires_at')
                     ->orWhere('enrollments.expires_at', '>', now());
-            })
-            ->where('enrollments.status', '!=', 'cancelled');
+            });
+        }
+
+        return $query;
     }
 
     public function enrollments(): HasMany
     {
         return $this->hasMany(Enrollment::class);
+    }
+
+    public function doubts(): HasMany
+    {
+        return $this->hasMany(Doubt::class, 'student_id');
     }
 
     public function activeEnrollments(): HasMany
@@ -185,6 +265,11 @@ class User extends Authenticatable
         return $this->hasMany(TestAttempt::class);
     }
 
+    public function funnels(): HasMany
+    {
+        return $this->hasMany(StudentFunnel::class);
+    }
+
     /** What identifies the student on screen: their login (email, or phone when logging in by SMS). */
     public function loginId(): string
     {
@@ -193,7 +278,10 @@ class User extends Authenticatable
 
     public function needsProfile(): bool
     {
-        return $this->profile_completed_at === null;
+        return $this->profile_completed_at === null
+            || blank($this->name)
+            || blank($this->email)
+            || blank($this->phone);
     }
 
     /** Where email notifications go. */

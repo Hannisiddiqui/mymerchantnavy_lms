@@ -11,15 +11,26 @@
 <style>
     /* Prevent raw SVGs in custom blade views, callouts or tables from expanding across the full screen */
     svg { max-width: 100%; }
-    svg.h-4, svg.w-4 { width: 1rem !important; height: 1rem !important; max-width: 1rem !important; max-height: 1rem !important; }
-    svg.h-5, svg.w-5 { width: 1.25rem !important; height: 1.25rem !important; max-width: 1.25rem !important; max-height: 1.25rem !important; }
-    svg.h-6, svg.w-6 { width: 1.5rem !important; height: 1.5rem !important; max-width: 1.5rem !important; max-height: 1.5rem !important; }
-    svg.h-8, svg.w-8 { width: 2rem !important; height: 2rem !important; max-width: 2rem !important; max-height: 2rem !important; }
-    svg.h-10, svg.w-10 { width: 2.5rem !important; height: 2.5rem !important; max-width: 2.5rem !important; max-height: 2.5rem !important; }
-    svg.h-12, svg.w-12 { width: 3rem !important; height: 3rem !important; max-width: 3rem !important; max-height: 3rem !important; }
-    svg:not([width]):not([class*="w-"]) { max-width: 2.5rem; max-height: 2.5rem; }
+    .size-3 { width: 0.75rem !important; height: 0.75rem !important; }
+    .size-3\.5, .w-3\.5, .h-3\.5 { width: 0.875rem !important; height: 0.875rem !important; max-width: 0.875rem !important; max-height: 0.875rem !important; flex-shrink: 0; }
+    .size-4, svg.h-4, svg.w-4, svg.size-4 { width: 1rem !important; height: 1rem !important; max-width: 1rem !important; max-height: 1rem !important; flex-shrink: 0; }
+    .size-5, svg.h-5, svg.w-5, svg.size-5 { width: 1.25rem !important; height: 1.25rem !important; max-width: 1.25rem !important; max-height: 1.25rem !important; flex-shrink: 0; }
+    .size-6, svg.h-6, svg.w-6, svg.size-6 { width: 1.5rem !important; height: 1.5rem !important; max-width: 1.5rem !important; max-height: 1.5rem !important; flex-shrink: 0; }
+    .size-8, svg.h-8, svg.w-8, svg.size-8 { width: 2rem !important; height: 2rem !important; max-width: 2rem !important; max-height: 2rem !important; flex-shrink: 0; }
+    .size-10, svg.h-10, svg.w-10, svg.size-10 { width: 2.5rem !important; height: 2.5rem !important; max-width: 2.5rem !important; max-height: 2.5rem !important; flex-shrink: 0; }
+    svg.h-12, svg.w-12, svg.size-12 { width: 3rem !important; height: 3rem !important; max-width: 3rem !important; max-height: 3rem !important; }
+    svg:not([width]):not([class*="w-"]):not([class*="size-"]) { max-width: 2rem; max-height: 2rem; }
+    a svg, button svg { flex-shrink: 0; }
     .fi-callout-icon svg, .fi-callout svg, [class*="callout"] svg { width: 1.5rem !important; height: 1.5rem !important; max-width: 1.5rem !important; max-height: 1.5rem !important; }
     .fi-btn-icon svg, .fi-icon-btn-icon svg { width: 1.25rem !important; height: 1.25rem !important; max-width: 1.25rem !important; max-height: 1.25rem !important; }
+
+    /* Global Filament Table & Header Alignment Fixes across all LMS Admin pages */
+    .fi-main { min-width: 0; }
+    .fi-header-actions { flex-wrap: wrap !important; gap: 0.5rem !important; }
+    .fi-ta-ctn { max-width: 100%; overflow: hidden; border-radius: 0.875rem; }
+    .fi-ta-content { overflow-x: auto !important; -webkit-overflow-scrolling: touch; }
+    .fi-ta-table td, .fi-ta-table th { vertical-align: middle; }
+    .fi-badge { max-width: 260px; white-space: normal !important; text-align: left; line-height: 1.25; }
 
     /* Custom Resilient Layout & Spacing Classes */
     .mmn-card-grid {

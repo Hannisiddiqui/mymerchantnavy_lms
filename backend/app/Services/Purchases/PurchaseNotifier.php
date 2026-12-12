@@ -28,7 +28,7 @@ class PurchaseNotifier
             if (PurchaseEmailTemplates::enabled('student') && filled($student->email)) {
                 Mail::to($student->email)->queue(new PurchaseMail(
                     PurchaseEmailTemplates::subject(PurchaseEmailTemplates::get('student_subject'), $values),
-                    PurchaseEmailTemplates::bodyHtml(PurchaseEmailTemplates::get('student_body'), $values),
+                    PurchaseEmailTemplates::bodyHtml(PurchaseEmailTemplates::get('student_body'), $values, isStudentEmail: true),
                     'Your purchase is confirmed',
                     $values['{support_email}'],
                 ));

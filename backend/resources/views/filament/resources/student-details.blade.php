@@ -7,12 +7,17 @@
                     {{ strtoupper(substr($record->name ?: ($record->display_name ?: $record->email), 0, 1)) }}
                 </div>
                 <div>
-                    <h3 class="text-base font-bold text-gray-900 dark:text-white">
-                        {{ $record->name ?: $record->display_name }}
+                    <div class="flex items-center gap-2">
+                        <h3 class="text-base font-bold text-gray-900 dark:text-white">
+                            {{ $record->name ?: $record->display_name }}
+                        </h3>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded font-mono text-xs font-bold bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                            Student ID: {{ $record->student_code ?: 'Not Assigned' }}
+                        </span>
                         @if (! $record->profile_completed_at)
-                            <span class="ml-2 text-xs font-normal text-amber-600 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded border border-amber-200 dark:border-amber-900/50">Profile Pending</span>
+                            <span class="text-xs font-normal text-amber-600 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded border border-amber-200 dark:border-amber-900/50">Profile Pending</span>
                         @endif
-                    </h3>
+                    </div>
                     <p class="text-gray-500 font-mono text-xs">{{ $record->email }}</p>
                     @if ($record->phone)
                         <p class="text-gray-500 text-xs mt-0.5">{{ $record->phone }}</p>
@@ -42,7 +47,13 @@
             </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 pt-4 border-t border-gray-200 dark:border-gray-800 text-xs">
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-4 pt-4 border-t border-gray-200 dark:border-gray-800 text-xs">
+            <div>
+                <span class="text-gray-500 block">City &amp; Age</span>
+                <span class="font-semibold text-gray-800 dark:text-gray-200">
+                    {{ $record->city ?: '—' }}@if($record->age) ({{ $record->age }} yrs)@endif
+                </span>
+            </div>
             <div>
                 <span class="text-gray-500 block">Target Exam</span>
                 <span class="font-semibold text-gray-800 dark:text-gray-200">{{ $record->target_exam ?: '—' }}</span>
@@ -52,14 +63,21 @@
                 <span class="font-semibold text-gray-800 dark:text-gray-200">{{ $record->attempt_year ?: '—' }}</span>
             </div>
             <div>
-                <span class="text-gray-500 block">Email Verified</span>
-                <span class="font-semibold {{ $record->email_verified_at ? 'text-green-600 dark:text-green-400' : 'text-amber-500' }}">
-                    {{ $record->email_verified_at ? 'Verified' : 'Pending Verification' }}
+                <span class="text-gray-500 block">Phone / Email Verified</span>
+                <span class="font-semibold {{ ($record->phone_verified_at || $record->email_verified_at) ? 'text-green-600 dark:text-green-400' : 'text-amber-500' }}">
+                    {{ $record->phone_verified_at ? 'Phone Verified' : ($record->email_verified_at ? 'Email Verified' : 'Pending Verification') }}
                 </span>
             </div>
             <div>
                 <span class="text-gray-500 block">Total Attempts</span>
                 <span class="font-semibold text-gray-800 dark:text-gray-200">{{ $record->attempts()->count() }} tests</span>
+            </div>
+            @php $latestFunnel = $record->funnels()->latest('updated_at')->first(); @endphp
+            <div>
+                <span class="text-gray-500 block">Latest Pass Funnel</span>
+                <span class="font-semibold {{ $latestFunnel?->left_at_payment ? 'text-red-600 dark:text-red-400' : 'text-gray-800 dark:text-gray-200' }}">
+                    {{ $latestFunnel ? ($latestFunnel->stageLabel() . ' (' . ($latestFunnel->course_title ?: $latestFunnel->course_slug) . ')') : '—' }}
+                </span>
             </div>
         </div>
     </div>

@@ -66,4 +66,8 @@ return [
         ],
     ],
 
+    'doubts' => [
+        'enabled' => filter_var(env('ENABLE_DOUBTS_BETA', true), FILTER_VALIDATE_BOOLEAN),
+    ],
+
 ];

@@ -7,6 +7,7 @@
 
 export interface Student {
   id: number;
+  studentId?: string | null;
   /** Optional: empty when the student logs in by email and has not added a number. */
   phone: string;
   name: string;
@@ -17,6 +18,7 @@ export interface Student {
   targetExam: string;
   attemptYear: number;
   profileCompleted?: boolean;
+  hasCourses?: boolean;
   isPreview?: boolean;
 }
 
@@ -82,9 +84,17 @@ export interface SubjectSummary {
   progressPercent: number;
 }
 
-/** A course curriculum is an ordered list of subjects with mock tests placed anywhere between them. */
+export interface MockTestFolder {
+  id: number;
+  title: string;
+  description?: string;
+  tests: TestSummary[];
+}
+
+/** A course curriculum is an ordered list of subjects with mock test folders and standalone mock tests. */
 export type CurriculumItem =
   | { kind: "subject"; subject: SubjectSummary }
+  | { kind: "mock_test_folder"; folder: MockTestFolder }
   | { kind: "test"; test: TestSummary };
 
 export interface Course extends CourseSummary {
@@ -331,3 +341,64 @@ export interface NoteWithContext extends StudentNote {
   courseId: number;
   courseTitle: string;
 }
+
+// ---------- Doubts (backend: App\Http\Controllers\Api\V1\DoubtController) ----------
+
+export interface DoubtSubtopic {
+  id: number;
+  title: string;
+  type: string;
+}
+
+export interface DoubtTopic {
+  id: number;
+  position: number;
+  title: string;
+  formatted_name: string;
+  subtopics?: DoubtSubtopic[];
+}
+
+export interface DoubtSubject {
+  id: number;
+  title: string;
+  topics: DoubtTopic[];
+}
+
+export interface DoubtCourse {
+  id: number;
+  title: string;
+  slug: string;
+  subjects: DoubtSubject[];
+}
+
+export interface DoubtReply {
+  id: number;
+  doubt_id: number;
+  sender_role: "student" | "admin";
+  sender_name: string;
+  message: string;
+  attachment_url: string | null;
+  created_at: string;
+}
+
+export interface DoubtItem {
+  id: number;
+  student_id: number;
+  course_id: number;
+  course_title: string;
+  subject_id: number;
+  subject_title: string;
+  topic_id: number | null;
+  topic_number: string | null;
+  topic_name: string | null;
+  formatted_topic: string;
+  question_text: string;
+  attachment_url: string | null;
+  status: "open" | "answered" | "closed";
+  replied_at: string | null;
+  created_at: string;
+  updated_at: string;
+  replies_count: number;
+  replies: DoubtReply[];
+}
+

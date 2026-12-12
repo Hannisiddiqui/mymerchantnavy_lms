@@ -34,8 +34,13 @@ export interface AttemptSession {
   answers: Record<number, AnswerState>;
 }
 
+export interface StartAttemptOptions {
+  timerMode?: "system" | "custom";
+  customMinutes?: number;
+}
+
 /** Starts a new attempt, or resumes the unfinished one (e.g. after the browser was closed). */
-export async function startAttempt(testId: number): Promise<AttemptSession> {
+export async function startAttempt(testId: number, options?: StartAttemptOptions): Promise<AttemptSession> {
   if (USE_MOCK) {
     const t = findTest(testId);
     if (!t) throw new Error("Test not found");
@@ -53,7 +58,8 @@ export async function startAttempt(testId: number): Promise<AttemptSession> {
       writeState((s) => ({ ...s, attempts: [...s.attempts, created] }));
       attempt = created;
     }
-    const deadline = new Date(new Date(attempt.startedAt).getTime() + t.durationMinutes * 60_000).toISOString();
+    const mins = options?.timerMode === "custom" && options.customMinutes ? options.customMinutes : t.durationMinutes;
+    const deadline = new Date(new Date(attempt.startedAt).getTime() + mins * 60_000).toISOString();
     await mockDelay(300);
     return {
       attemptId: attempt.id,
@@ -63,7 +69,15 @@ export async function startAttempt(testId: number): Promise<AttemptSession> {
       test: { ...toTestSummary(t), questions: t.questionIds.map(toQuestion) },
     };
   }
-  return request<AttemptSession>(`/tests/${testId}/attempts`, { method: "POST" });
+  return request<AttemptSession>(`/tests/${testId}/attempts`, {
+    method: "POST",
+    body: options
+      ? JSON.stringify({
+          timer_mode: options.timerMode ?? "system",
+          custom_minutes: options.customMinutes,
+        })
+      : undefined,
+  });
 }
 
 /** Saved on every Save & Next / Mark for Review so a closed browser can resume. */
