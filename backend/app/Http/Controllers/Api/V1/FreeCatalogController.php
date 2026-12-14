@@ -52,6 +52,17 @@ class FreeCatalogController extends Controller
         }
     }
 
+    /**
+     * The Rs 1 / free mock tests are an offer for NEW students: anyone who has ever been enrolled in a regular
+     * course (bought, assigned, or expired) is an existing student and does not get the offer.
+     */
+    private function hasPurchasedACourse(?User $user): bool
+    {
+        return $user !== null && $user->enrollments()
+            ->whereHas('course', fn ($q) => $q->where('is_free_catalog', false))
+            ->exists();
+    }
+
     private function isBetaOrLive(Request $request): bool
     {
         $isLive = Setting::get('page_visibility_free_mock_tests', '0') === '1';
@@ -137,6 +148,12 @@ class FreeCatalogController extends Controller
             ->orderBy('id')
             ->get();
 
+        // Existing students (they have a regular course) do not see the offer, unless they already own that mock test.
+        if ($this->hasPurchasedACourse($user)) {
+            $owned = $user->enrollments()->pluck('course_id')->all();
+            $courses = $courses->filter(fn (Course $c) => in_array($c->id, $owned, true))->values();
+        }
+
         $items = $courses->map(fn (Course $c) => $this->formatCourse($c, $user))->values();
 
         $featured = $courses->firstWhere('is_featured_promo', true)
@@ -187,8 +204,15 @@ class FreeCatalogController extends Controller
             ->with(['tests' => fn ($q) => $q->where('is_published', true)->withCount('questions')->orderBy('folder_position')->orderBy('id')])
             ->firstOrFail();
 
+        $viewer = $request->user('sanctum');
+        abort_if(
+            $this->hasPurchasedACourse($viewer) && ! $viewer->enrollments()->where('course_id', $course->id)->exists(),
+            404,
+            'This offer is for new students only.'
+        );
+
         return response()->json([
-            'data' => $this->formatCourse($course, $request->user('sanctum')),
+            'data' => $this->formatCourse($course, $viewer),
         ]);
     }
 
@@ -412,6 +436,7 @@ class FreeCatalogController extends Controller
         abort_if((float) $course->price_inr > 0, 422, 'This mock test requires payment via Razorpay.');
 
         $already = $user->enrollments()->where('course_id', $course->id)->active()->exists();
+        abort_if(! $already && $this->hasPurchasedACourse($user), 403, 'This offer is for new students only.');
         if (! $already) {
             $enrollments->assign(
                 student: $user,
@@ -479,6 +504,8 @@ class FreeCatalogController extends Controller
                 ],
             ]);
         }
+
+        abort_if($this->hasPurchasedACourse($user), 403, 'This offer is for new students only.');
 
         $price = (float) $course->price_inr;
         if ($price <= 0) {
