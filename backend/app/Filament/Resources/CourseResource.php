@@ -47,6 +47,11 @@ class CourseResource extends Resource
         return $admin->isSuperAdmin() || $admin->hasPermission('manage_courses');
     }
 
+    public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return parent::getEloquentQuery()->where('is_free_catalog', false);
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema->components([

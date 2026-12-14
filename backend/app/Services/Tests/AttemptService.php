@@ -26,6 +26,13 @@ class AttemptService
     /** Starts a new attempt, or resumes the unfinished one (e.g. after the browser was closed). */
     public function start(User $user, Test $test, string $timerMode = 'system', ?int $customMinutes = null): TestAttempt
     {
+        if ($test->starts_at && now()->lt($test->starts_at)) {
+            throw ValidationException::withMessages(['test' => 'This mock test opens on '.$test->starts_at->timezone('Asia/Kolkata')->format('d M Y, h:i A').'.']);
+        }
+        if ($test->ends_at && now()->gt($test->ends_at)) {
+            throw ValidationException::withMessages(['test' => 'This mock test window has closed.']);
+        }
+
         $questionsCount = $test->questions()->count();
         if ($questionsCount === 0) {
             throw ValidationException::withMessages(['test' => 'This test has no questions yet.']);
@@ -42,8 +49,11 @@ class AttemptService
         $allocatedMinutes = $useCustom ? min(300, (int) $customMinutes) : $systemMinutes;
 
         return DB::transaction(function () use ($user, $test, $resolvedMode, $allocatedMinutes) {
+            // Lock the student's own row, not the (still empty) attempts range: in MySQL that range lock deadlocks
+            // different students who start at the same moment.
+            User::whereKey($user->id)->lockForUpdate()->first();
             $open = TestAttempt::where('user_id', $user->id)->where('test_id', $test->id)
-                ->where('status', AttemptStatus::InProgress)->lockForUpdate()->latest('id')->first();
+                ->where('status', AttemptStatus::InProgress)->latest('id')->first();
 
             if ($open && $open->deadline_at->isFuture()) {
                 // If student explicitly chose a different timer mode or custom duration on Start screen, apply it now
@@ -61,6 +71,14 @@ class AttemptService
                 $this->finish($open, AttemptStatus::AutoSubmitted); // time ran out while the student was away
             }
 
+            $maxAttempts = $test->max_attempts ?? $test->course?->max_attempts;
+            if ($maxAttempts !== null && $maxAttempts > 0) {
+                $usedAttempts = TestAttempt::where('user_id', $user->id)->where('test_id', $test->id)->count();
+                if ($usedAttempts >= $maxAttempts) {
+                    throw ValidationException::withMessages(['test' => "Maximum attempt limit ({$maxAttempts}) reached for this test."]);
+                }
+            }
+
             return TestAttempt::create([
                 'user_id' => $user->id,
                 'test_id' => $test->id,
@@ -71,7 +89,7 @@ class AttemptService
                 'started_at' => $now = now(),
                 'deadline_at' => $now->copy()->addMinutes($allocatedMinutes),
             ]);
-        });
+        }, 3);
     }
 
     /** @param array{selectedOptionId:?int, markedForReview:bool, visited:bool} $data */
