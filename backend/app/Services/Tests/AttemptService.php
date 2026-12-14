@@ -42,8 +42,11 @@ class AttemptService
         $allocatedMinutes = $useCustom ? min(300, (int) $customMinutes) : $systemMinutes;
 
         return DB::transaction(function () use ($user, $test, $resolvedMode, $allocatedMinutes) {
+            // Lock the student's own row, not the (still empty) attempts range: in MySQL that range lock deadlocks
+            // different students who start at the same moment.
+            User::whereKey($user->id)->lockForUpdate()->first();
             $open = TestAttempt::where('user_id', $user->id)->where('test_id', $test->id)
-                ->where('status', AttemptStatus::InProgress)->lockForUpdate()->latest('id')->first();
+                ->where('status', AttemptStatus::InProgress)->latest('id')->first();
 
             if ($open && $open->deadline_at->isFuture()) {
                 // If student explicitly chose a different timer mode or custom duration on Start screen, apply it now
@@ -71,7 +74,7 @@ class AttemptService
                 'started_at' => $now = now(),
                 'deadline_at' => $now->copy()->addMinutes($allocatedMinutes),
             ]);
-        });
+        }, 3);
     }
 
     /** @param array{selectedOptionId:?int, markedForReview:bool, visited:bool} $data */
