@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\ContentController;
 use App\Http\Controllers\Api\V1\CourseController;
 use App\Http\Controllers\Api\V1\CustomPageController;
 use App\Http\Controllers\Api\V1\DoubtController;
+use App\Http\Controllers\Api\V1\FreeCatalogController;
 use App\Http\Controllers\Api\V1\NoteController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\PaymentController;
@@ -39,6 +40,15 @@ Route::prefix('v1')->group(function () {
     Route::get('batches/config', [BatchController::class, 'config']);
     Route::get('batches', [BatchController::class, 'index']);
     Route::get('batches/{slug}', [BatchController::class, 'show']);
+
+    // ---- Free & ₹1 Mock Tests Catalog (Beta-gated) ----
+    Route::get('free-catalog', [FreeCatalogController::class, 'index']);
+    Route::get('free-catalog/{slug}', [FreeCatalogController::class, 'show']);
+    Route::middleware('throttle:otp')->group(function () {
+        Route::post('free-catalog/checkout/otp-send', [FreeCatalogController::class, 'sendCheckoutOtp']);
+        Route::post('free-catalog/checkout/otp-verify', [FreeCatalogController::class, 'verifyCheckoutOtp']);
+    });
+    Route::post('free-catalog/checkout/identify', [FreeCatalogController::class, 'identifyOrRegister'])->middleware('throttle:20,1');
 
     // ---- In-Built Custom Pages & Builder ----
     Route::get('custom-pages', [CustomPageController::class, 'index']);
@@ -97,6 +107,9 @@ Route::prefix('v1')->group(function () {
         // Profile & devices & in-app purchases
         Route::post('batches/{slug}/razorpay/order', [BatchController::class, 'createRazorpayOrder'])->middleware('throttle:20,1');
         Route::post('batches/{slug}/razorpay/verify', [BatchController::class, 'verifyRazorpayOrder'])->middleware('throttle:20,1');
+        Route::post('free-catalog/{slug}/enroll-free', [FreeCatalogController::class, 'enrollFree'])->middleware('throttle:20,1');
+        Route::post('free-catalog/{slug}/razorpay/order', [FreeCatalogController::class, 'createRazorpayOrder'])->middleware('throttle:20,1');
+        Route::post('free-catalog/{slug}/razorpay/verify', [FreeCatalogController::class, 'verifyRazorpayOrder'])->middleware('throttle:20,1');
         // Buying a course in the app (Razorpay), and the student's payments / receipts
         Route::get('store/courses', [StoreController::class, 'courses']);
         Route::get('store/courses/{id}/outline', [StoreController::class, 'outline'])->whereNumber('id');
