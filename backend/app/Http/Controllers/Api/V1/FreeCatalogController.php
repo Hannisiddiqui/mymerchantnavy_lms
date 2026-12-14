@@ -35,6 +35,23 @@ class FreeCatalogController extends Controller
         return $digits;
     }
 
+    /**
+     * Saves the student as a lead (and sends it to the CRM) when the Lead model exists on this server.
+     * A missing model or a CRM problem must never break the student's payment or enrolment, so it is only reported.
+     */
+    private function captureLead(array $data, ?int $userId = null): void
+    {
+        if (! class_exists(Lead::class) || ! method_exists(Lead::class, 'capture')) {
+            return;
+        }
+
+        try {
+            Lead::capture($data, $userId);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
     private function isBetaOrLive(Request $request): bool
     {
         $isLive = Setting::get('page_visibility_free_mock_tests', '0') === '1';
@@ -352,7 +369,7 @@ class FreeCatalogController extends Controller
             $course = Course::freeCatalog()->where('slug', $validated['course_slug'])->first();
         }
 
-        Lead::capture([
+        $this->captureLead([
             'name' => $user->name ?: $name,
             'email' => $user->email ?: $email,
             'phone' => $user->phone ?? '',
@@ -409,7 +426,7 @@ class FreeCatalogController extends Controller
             );
         }
 
-        Lead::capture([
+        $this->captureLead([
             'name' => $user->name ?: ('Student ' . $user->phone),
             'email' => $user->email ?? '',
             'phone' => $user->phone ?? '',
@@ -493,7 +510,7 @@ class FreeCatalogController extends Controller
             'amount_paise' => $amountPaise,
         ], now()->addHours(6));
 
-        Lead::capture([
+        $this->captureLead([
             'name' => $user->name ?: ('Student ' . $user->phone),
             'email' => $user->email ?? '',
             'phone' => $user->phone ?? '',
@@ -577,7 +594,7 @@ class FreeCatalogController extends Controller
             student: $user
         );
 
-        Lead::capture([
+        $this->captureLead([
             'name' => $user->name ?: ('Student ' . $user->phone),
             'email' => $user->email ?? '',
             'phone' => $user->phone ?? '',
