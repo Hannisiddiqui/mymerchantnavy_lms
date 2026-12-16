@@ -87,7 +87,7 @@ class OtpService
             throw ValidationException::withMessages([$column => "Please wait {$wait} seconds before requesting a new code."]);
         }
 
-        $code = $this->generateCode();
+        $code = $this->generateCode($to);
 
         // Only the newest code for an address/phone is valid.
         OtpCode::where($column, $to)->whereNull('used_at')->delete();
@@ -103,8 +103,25 @@ class OtpService
             ':minutes' => $ttl,
         ]);
 
+        // The store-review account has a fixed code, so there is nothing to send.
+        if ($this->isReviewAccount($to)) {
+            return;
+        }
+
         $sender = $this->resolveSender($column, $betaFallback);
         $sender->send($to, $message, $code);
+    }
+
+    /**
+     * The one account the app-store reviewers (Google Play) log in with. It is switched on only when BOTH
+     * REVIEW_ACCOUNT_EMAIL and REVIEW_ACCOUNT_CODE are set in .env, and only that single email gets a fixed code.
+     */
+    private function isReviewAccount(string $to): bool
+    {
+        $email = (string) config('otp.review_account.email');
+        $code = (string) config('otp.review_account.code');
+
+        return $email !== '' && $code !== '' && strcasecmp(trim($to), $email) === 0;
     }
 
     /**
@@ -131,9 +148,13 @@ class OtpService
         $otp->update(['used_at' => now()]);
     }
 
-    private function generateCode(): string
+    private function generateCode(string $to = ''): string
     {
         $length = (int) config('otp.length', 6);
+
+        if ($this->isReviewAccount($to)) {
+            return (string) config('otp.review_account.code');
+        }
 
         if (config('otp.fixed_code') && ! app()->isProduction()) {
             return (string) config('otp.fixed_code');
