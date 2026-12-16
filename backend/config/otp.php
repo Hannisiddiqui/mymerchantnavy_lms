@@ -18,6 +18,13 @@ return [
     // A fixed login code is a test shortcut: it is honoured only when APP_ENV is local/testing, never on a live server.
     'fixed_code' => in_array(env('APP_ENV'), ['local', 'testing'], true) ? env('OTP_FIXED_CODE') : null,
 
+    // The login for app-store reviewers (Google Play "App access"): ONE email with ONE fixed code, working on a live
+    // server. Leave both empty to switch it off. Use a demo student that has no real student's data.
+    'review_account' => [
+        'email' => env('REVIEW_ACCOUNT_EMAIL'),
+        'code' => env('REVIEW_ACCOUNT_CODE'),
+    ],
+
     'length' => 6,
     'ttl_minutes' => 10,
     'max_attempts' => 5,          // wrong guesses allowed per code
