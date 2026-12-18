@@ -8,6 +8,12 @@
 */
 
 return [
+    // MSG91 WhatsApp template language and namespace, both shown in MSG91's sample code for the approved template.
+    'msg91_whatsapp' => [
+        'language' => env('MSG91_WHATSAPP_LANGUAGE', 'en'),
+        'namespace' => env('MSG91_WHATSAPP_NAMESPACE'),
+    ],
+
     // Used when students log in by PHONE: twilio | log (log = writes the code to storage/logs, for local development)
     'driver' => env('OTP_DRIVER', 'log'),
 

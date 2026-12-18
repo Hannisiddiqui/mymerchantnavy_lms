@@ -58,6 +58,7 @@ class OtpService
                 'whatsapp'  => new WhatsAppOtpSender($apiKey, $senderId, $templateId),
                 'fast2sms'  => new Fast2SmsSender($apiKey, $senderId, $templateId),
                 'msg91'     => new Msg91Sender($apiKey, $templateId),
+                'msg91_whatsapp' => new Msg91WhatsAppSender($apiKey, $senderId, $templateId),
                 'twofactor' => new TwoFactorSender($apiKey, $templateId),
                 'twilio'    => new TwilioSender($twilioSid, $apiKey, $senderId),
                 default     => new LogSender(),
@@ -79,6 +80,11 @@ class OtpService
     public function send(string $to, ?string $explicitColumn = null, bool $betaFallback = false): void
     {
         $column = $explicitColumn ?? self::column($to);
+        // These two only write the code on the server or show it to the caller: on live that lets anyone sign in as any number.
+        if ($column === 'phone' && app()->isProduction()
+            && ($this->resolveSender('phone', $betaFallback) instanceof FreeInstantOtpSender || $this->resolveSender('phone') instanceof LogSender)) {
+            throw ValidationException::withMessages(['phone' => 'Mobile login is not available yet. Please use your email.']);
+        }
         $wait = (int) Setting::get('otp_resend_cooldown_seconds', config('otp.resend_after_seconds', 30));
         $ttl = (int) Setting::get('otp_ttl_minutes', config('otp.ttl_minutes', 10));
 
