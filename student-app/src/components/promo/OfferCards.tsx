@@ -41,11 +41,12 @@ const startPath = (r: { first_test_id?: number | null; redirect?: string }) =>
  * Razorpay window opens straight away (no form); someone who is not signed in goes to login first and finds the offers
  * again on My Courses. Renders nothing while the LMS has the offers switched off.
  */
-export function OfferCards({ title, onLoaded }: { title?: string; onLoaded?: (state: { live: boolean; count: number; beta: boolean }) => void }) {
+export function OfferCards({ title, onLoaded }: { title?: string; onLoaded?: (state: { live: boolean; count: number; beta: boolean; hasCourse: boolean }) => void }) {
   const router = useRouter();
   const [items, setItems] = useState<FreeCatalogItem[]>([]);
   const [live, setLive] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [hasCourse, setHasCourse] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [messages, setMessages] = useState<Record<string, string>>({});
 
@@ -53,9 +54,21 @@ export function OfferCards({ title, onLoaded }: { title?: string; onLoaded?: (st
     try {
       const beta = api.freeCatalog.isBetaQueryOrStorage();
       const res = await api.freeCatalog.list(beta);
+      let owns = false;
+      // The offers are only for students who have not bought anything yet: a student who already has any course
+      // (including one of these offers) finds it under My Courses and is not shown the offers again.
+      if (tokenStore.get()) {
+        try {
+          const mine = await api.courses.getMyCourses();
+          owns = mine.length > 0;
+          setHasCourse(owns);
+        } catch {
+          // not signed in any more, or the call failed: treat as a new visitor
+        }
+      }
       setItems(res.items || []);
       setLive(res.live || beta);
-      onLoaded?.({ live: res.live, count: (res.items || []).length, beta: !res.live && beta });
+      onLoaded?.({ live: res.live, count: (res.items || []).length, beta: !res.live && beta, hasCourse: owns });
     } catch {
       setItems([]);
     } finally {
@@ -124,7 +137,7 @@ export function OfferCards({ title, onLoaded }: { title?: string; onLoaded?: (st
   }
 
   if (loading) return <div className="h-48 animate-pulse rounded-2xl border border-slate-200 bg-white" />;
-  if (!live || items.length === 0) return null;
+  if (!live || items.length === 0 || hasCourse) return null;
 
   return (
     <section className="space-y-3">

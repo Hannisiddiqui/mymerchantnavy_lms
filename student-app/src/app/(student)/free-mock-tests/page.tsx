@@ -5,7 +5,7 @@ import { Sparkles } from "lucide-react";
 import { OfferCards } from "@/components/promo/OfferCards";
 
 export default function FreeMockTestsPage() {
-  const [state, setState] = useState<{ live: boolean; count: number; beta: boolean } | null>(null);
+  const [state, setState] = useState<{ live: boolean; count: number; beta: boolean; hasCourse: boolean } | null>(null);
 
   if (state && !state.live && !state.beta) {
     return (
@@ -28,7 +28,13 @@ export default function FreeMockTestsPage() {
         </div>
       </div>
       <OfferCards onLoaded={setState} />
-      {state && state.live && state.count === 0 && (
+      {state?.hasCourse && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
+          <p className="text-base font-bold text-slate-800">These ₹1 mock tests are for new students.</p>
+          <p className="mt-1 text-sm text-slate-600">You already have a course, so you will find it under My Courses.</p>
+        </div>
+      )}
+      {state && state.live && state.count === 0 && !state.hasCourse && (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
           <p className="text-base font-bold text-slate-800">No Free or ₹1 Mock Tests published yet.</p>
         </div>
