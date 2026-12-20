@@ -4,6 +4,7 @@ import { BookOpen } from "lucide-react";
 import * as api from "@/lib/api";
 import { useApi } from "@/lib/use-api";
 import { CourseCard } from "@/components/course/CourseCard";
+import { OfferCards } from "@/components/promo/OfferCards";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/States";
 
@@ -13,6 +14,9 @@ export default function MyCoursesPage() {
   return (
     <>
       <PageHeader title="My Courses" subtitle="Courses assigned to your account" />
+      <div className="mb-6">
+        <OfferCards title="Start with a ₹1 mock test" />
+      </div>
       {loading ? (
         <PageSkeleton />
       ) : error ? (
