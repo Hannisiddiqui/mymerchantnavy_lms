@@ -101,9 +101,12 @@ export function Sidebar({
 
   const isDoubtsLive = visibility?.doubts === true;
   const showDoubts = isDoubtsLive || betaMode;
+  const isFreeMocksLive = visibility?.free_mock_tests === true;
+  const showFreeMocks = isFreeMocksLive || betaMode;
 
   const visibleNav = sidebarNav.filter(({ href }) => {
     if (href === "/doubts") return showDoubts;
+    if (href === "/free-mock-tests") return showFreeMocks;
     if (!visibility) return true;
     if (href === "/my-courses" && visibility.my_courses === false) return false;
     if (href === "/batches" && visibility.batches === false) return false;
@@ -163,7 +166,7 @@ export function Sidebar({
                 {active && <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-brand-500" />}
                 <Icon className={cn("size-5 shrink-0", active ? "text-brand-200" : "text-slate-400 group-hover:text-slate-200")} />
                 <span className={label}>{text}</span>
-                {href === "/doubts" && !isDoubtsLive && betaMode && (
+                {((href === "/doubts" && !isDoubtsLive) || (href === "/free-mock-tests" && !isFreeMocksLive)) && betaMode && (
                   <span className={cn("ml-auto rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-300 ring-1 ring-amber-500/30", label)}>
                     BETA
                   </span>

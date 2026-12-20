@@ -6,6 +6,7 @@ import { Sidebar } from "@/components/layout/Sidebar";
 import { Topbar } from "@/components/layout/Topbar";
 import { BetaReviewBar } from "@/components/layout/BetaReviewBar";
 import { PageVisibilityGuard } from "@/components/layout/PageVisibilityGuard";
+import { PromoStrip } from "@/components/promo/PromoStrip";
 import * as api from "@/lib/api";
 import { useApi } from "@/lib/use-api";
 import { useRequireAuth } from "@/lib/use-require-auth";
@@ -320,6 +321,7 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
       <div className={cn("transition-all duration-200", collapsed ? "lg:pl-[4.5rem]" : "lg:pl-64")}>
         <Topbar onMenu={() => setMenuOpen(true)} />
         <main className={cn("mx-auto px-4 py-6 sm:px-6 lg:py-8", inLesson ? "max-w-none" : "max-w-6xl")}>
+          <PromoStrip />
           <PageVisibilityGuard>{children}</PageVisibilityGuard>
         </main>
       </div>
