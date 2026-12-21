@@ -437,19 +437,20 @@ Key Instructions:
         ];
 
         // Active Gemini models supporting generateContent in order of preference
-        $configuredModel = Setting::get('chatbot_gemini_model', 'gemini-flash-latest');
+        // The "lite" models answer in a couple of seconds; the full ones are often overloaded and time out in a chat.
         $modelsToTry = array_values(array_unique([
-            $configuredModel,
-            'gemini-flash-latest',
-            'gemini-3.1-flash-lite',
+            Setting::get('chatbot_gemini_model', 'gemini-flash-lite-latest'),
             'gemini-flash-lite-latest',
+            'gemini-3.1-flash-lite',
+            'gemini-flash-latest',
         ]));
 
         foreach ($modelsToTry as $mName) {
-            $url = "https://generativelanguage.googleapis.com/v1beta/models/{$mName}:generateContent?key={$apiKey}";
+            $url = "https://generativelanguage.googleapis.com/v1beta/models/{$mName}:generateContent";
 
             try {
-                $res = Http::timeout(10)->post($url, [
+                // the key goes in a header so it never ends up in a logged web address
+                $res = Http::timeout(12)->withHeaders(['x-goog-api-key' => $apiKey])->post($url, [
                     'system_instruction' => [
                         'parts' => [['text' => $systemInstruction]],
                     ],

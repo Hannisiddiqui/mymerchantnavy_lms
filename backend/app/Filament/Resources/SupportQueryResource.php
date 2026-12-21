@@ -40,6 +40,12 @@ class SupportQueryResource extends Resource
 
     protected static ?string $pluralModelLabel = 'Support Queries';
 
+    /** Chats waiting for an answer, shown next to the menu item. */
+    public static function getNavigationBadge(): ?string
+    {
+        return (string) (SupportQuery::where('status', 'open')->count() ?: '') ?: null;
+    }
+
     public static function canViewAny(): bool
     {
         $admin = auth('admin')->user();
