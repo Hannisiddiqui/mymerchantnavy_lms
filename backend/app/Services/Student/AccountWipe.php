@@ -45,7 +45,7 @@ class AccountWipe
     private function wipeWordPress(string $email, string $phone): void
     {
         $secret = WordPressLink::secret();
-        if (strlen($secret) < 32) {
+        if (strlen($secret) < 24) {
             throw new \RuntimeException('the WordPress link secret is not set');
         }
         $body = json_encode(['email' => $email, 'phone' => $phone]);

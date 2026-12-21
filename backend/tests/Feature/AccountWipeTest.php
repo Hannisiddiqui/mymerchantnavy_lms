@@ -27,7 +27,7 @@ class AccountWipeTest extends TestCase
 
     public function test_delete_removes_the_student_everywhere(): void
     {
-        config(['lms.wipe_external' => true, 'lms.wordpress.secret' => str_repeat('s', 40)]);
+        config(['lms.wipe_external' => true, 'lms.wordpress.secret' => str_repeat('s', 31)]);
         Http::fake([
             '*wipe-student' => Http::response(['ok' => true]),
             '*jsonrpc' => Http::response(['result' => [7]]),
@@ -46,7 +46,7 @@ class AccountWipeTest extends TestCase
 
     public function test_nothing_is_deleted_when_the_website_cannot_be_cleared(): void
     {
-        config(['lms.wipe_external' => true, 'lms.wordpress.secret' => str_repeat('s', 40)]);
+        config(['lms.wipe_external' => true, 'lms.wordpress.secret' => str_repeat('s', 31)]);
         Http::fake(['*' => Http::response('down', 500)]);
         $user = $this->student();
 

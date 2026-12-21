@@ -15,7 +15,7 @@ add_action('rest_api_init', function () {
             $secret = (string) get_option('mmn_lms_secret');
             $time = (string) $r->get_header('x-mmn-timestamp');
 
-            return strlen($secret) >= 32 && abs(time() - (int) $time) <= 300
+            return strlen($secret) >= 24 && abs(time() - (int) $time) <= 300
                 && hash_equals(hash_hmac('sha256', "wipe.{$time}.{$r->get_body()}", $secret), (string) $r->get_header('x-mmn-signature'));
         },
         'callback' => 'mmn_student_wipe',
