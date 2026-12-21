@@ -52,7 +52,8 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 
 /** **bold** and web/mail links only; everything else stays plain text. */
 function rich(text: string) {
-  return text.replace(/`/g, "").split(/(\*\*[^*]+\*\*|\[[^\]]+\]\((?:https?:|mailto:)[^)\s]+\)|https?:\/\/[^\s)]+)/g).map((part, i) => {
+  const plain = text.replace(/`/g, "").replace(/^[ \t]*[*-][ \t]+/gm, "• ").replace(/^#{1,4}[ \t]+/gm, "");
+  return plain.split(/(\*\*[^*]+\*\*|\[[^\]]+\]\((?:https?:|mailto:)[^)\s]+\)|https?:\/\/[^\s)]+)/g).map((part, i) => {
     if (part.startsWith("**")) return <strong key={i}>{part.slice(2, -2)}</strong>;
     const link = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
     const href = link?.[2] ?? (part.startsWith("http") ? part : null);
