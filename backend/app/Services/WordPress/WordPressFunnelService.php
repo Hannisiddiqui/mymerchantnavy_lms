@@ -294,9 +294,10 @@ class WordPressFunnelService
                     $existingByEmail->phone = $cleanPhone;
                     $existingByEmail->phone_verified_at = $existingByEmail->phone_verified_at ?: now();
                     $user = $existingByEmail;
-                    $user->save();
                     StudentFunnel::where('user_id', $oldShell->id)->update(['user_id' => $user->id]);
-                    $oldShell->delete();
+                    // First free the number. Quietly: this is tidying up, not a "delete this student everywhere" request.
+                    $oldShell->deleteQuietly();
+                    $user->save();
                 }
             } elseif (blank($user->email)) {
                 $user->email = $email;

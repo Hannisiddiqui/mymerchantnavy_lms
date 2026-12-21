@@ -78,6 +78,13 @@ class WordPressLink
     {
         $email = mb_strtolower(trim($email));
         $user = User::whereRaw('lower(email) = ?', [$email])->first() ?? new User(['email' => $email]);
+        $digits = $this->phone($phone);
+        // Phone numbers are unique: one that another account holds must never stop a paid student getting an account.
+        $holder = ! $user->phone && $digits ? User::where('phone', 'like', "%{$digits}")->whereKeyNot($user->id ?? 0)->first() : null;
+        // An empty phone-only record (made when the number was verified on the website) becomes this student's account.
+        if ($holder && ! $user->exists && blank($holder->email) && $holder->enrollments()->doesntExist() && $holder->attempts()->doesntExist()) {
+            $user = $holder->fill(['email' => $email, 'name' => null, 'nickname' => null]);
+        }
 
         if (blank($user->name)) {
             if (filled($name)) {
@@ -88,7 +95,7 @@ class WordPressLink
                 $user->name = filled($cleanName) ? $cleanName : $prefix;
             }
         }
-        $user->phone = $user->phone ?: $this->phone($phone);
+        $user->phone = $user->phone ?: ($holder ? null : $digits);
         $user->wordpress_user_id = $user->wordpress_user_id ?: $wpUserId;
         // WordPress emailed a code to this address and the student typed it back: the address is proven.
         $user->email_verified_at = $user->email_verified_at ?: ($verified ? now() : null);

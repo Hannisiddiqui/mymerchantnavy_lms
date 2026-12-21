@@ -72,6 +72,18 @@ class RazorpayClient
         return ['id' => (string) $response->json('id'), 'amount' => (int) $response->json('amount'), 'currency' => (string) $response->json('currency')];
     }
 
+    /** @return array<int,array<string,mixed>> the latest payments since a time, newest first (empty when Razorpay cannot be asked) */
+    public function paymentsSince(int $timestamp): array
+    {
+        if (! $this->enabled()) {
+            return [];
+        }
+
+        return (array) Http::withBasicAuth($this->keyId(), $this->secret())->acceptJson()->timeout(20)
+            ->get(rtrim((string) config('lms.billing.razorpay_api'), '/').'/payments', ['from' => $timestamp, 'count' => 100])
+            ->json('items', []);
+    }
+
     /** True when Razorpay's checkout window really returned this payment for this order (HMAC-SHA256 of "order|payment"). */
     public function verifyPayment(string $orderId, string $paymentId, string $signature): bool
     {
