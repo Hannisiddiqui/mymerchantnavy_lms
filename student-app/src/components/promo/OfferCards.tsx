@@ -7,28 +7,7 @@ import { Clock, FileQuestion, Loader2, PlayCircle } from "lucide-react";
 import * as api from "@/lib/api";
 import { tokenStore } from "@/lib/api/client";
 import type { FreeCatalogItem } from "@/lib/api/freeCatalog";
-
-declare global {
-  interface Window {
-    Razorpay?: new (options: Record<string, unknown>) => {
-      open: () => void;
-      on: (event: string, handler: (res: unknown) => void) => void;
-    };
-  }
-}
-
-function loadRazorpayScript(): Promise<boolean> {
-  if (typeof window === "undefined") return Promise.resolve(false);
-  if (window.Razorpay) return Promise.resolve(true);
-  return new Promise((resolve) => {
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.async = true;
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
-}
+import { loadRazorpayScript } from "@/lib/razorpay";
 
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
@@ -41,7 +20,7 @@ const startPath = (r: { first_test_id?: number | null; redirect?: string }) =>
  * Razorpay window opens straight away (no form); someone who is not signed in goes to login first and finds the offers
  * again on My Courses. Renders nothing while the LMS has the offers switched off.
  */
-export function OfferCards({ title, onLoaded }: { title?: string; onLoaded?: (state: { live: boolean; count: number; beta: boolean; hasCourse: boolean }) => void }) {
+export function OfferCards({ title, subtitle, onLoaded }: { title?: string; subtitle?: string; onLoaded?: (state: { live: boolean; count: number; beta: boolean; hasCourse: boolean }) => void }) {
   const router = useRouter();
   const [items, setItems] = useState<FreeCatalogItem[]>([]);
   const [live, setLive] = useState(false);
@@ -141,7 +120,12 @@ export function OfferCards({ title, onLoaded }: { title?: string; onLoaded?: (st
 
   return (
     <section className="space-y-3">
-      {title && <h2 className="text-base font-extrabold text-navy-900">{title}</h2>}
+      {title && (
+        <div>
+          <h2 className="text-xl font-extrabold tracking-tight text-navy-900">{title}</h2>
+          {subtitle && <p className="mt-0.5 text-sm text-slate-600">{subtitle}</p>}
+        </div>
+      )}
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {items.map((item) => {
           const priceLabel = item.isFree ? "FREE" : rupees(item.priceInr);

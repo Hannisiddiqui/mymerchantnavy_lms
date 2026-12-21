@@ -17,3 +17,4 @@ export * as notifications from "./notifications";
 export * as customPages from "./customPages";
 export * as doubts from "./doubts";
 export * as freeCatalog from "./freeCatalog";
+export * as store from "./store";
