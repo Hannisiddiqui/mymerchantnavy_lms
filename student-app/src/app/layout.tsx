@@ -4,6 +4,7 @@ import "./globals.css";
 import { brand } from "@/lib/config";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import { ErrorCatcher } from "@/components/system/ErrorCatcher";
+import { InspectBlocker } from "@/components/system/InspectBlocker";
 import { SupportChatbot } from "@/components/support/SupportChatbot";
 
 export const dynamic = "force-dynamic";
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           {children}
           <SupportChatbot />
           <ErrorCatcher />
+          <InspectBlocker />
         </ThemeProvider>
       </body>
     </html>
