@@ -176,33 +176,13 @@ class DoubtsModuleTest extends TestCase
         $betaResponse->assertJsonPath('data.doubts', false);
     }
 
-    public function test_lms_beta_check_and_approve_endpoints(): void
+    public function test_students_cannot_switch_doubts_on_or_off(): void
     {
         \App\Models\Setting::set('doubts_live', '0');
-        \App\Models\Setting::set('page_visibility_doubts', '0');
 
-        // Check beta status
-        $statusRes = $this->getJson('/api/v1/beta/status');
-        $statusRes->assertStatus(200);
-        $statusRes->assertJsonPath('doubts.is_live', false);
-        $statusRes->assertJsonPath('doubts.beta_enabled', true);
-
-        // Approve doubts from LMS (1-click)
-        $approveRes = $this->postJson('/api/v1/beta/approve-doubts');
-        $approveRes->assertStatus(200);
-        $approveRes->assertJsonPath('success', true);
-        $approveRes->assertJsonPath('is_live', true);
-
-        // Verify page visibility reflects live
-        $pageVis = $this->getJson('/api/v1/page-visibility');
-        $pageVis->assertJsonPath('data.doubts', true);
-
-        // Toggle back to beta
-        $toggleRes = $this->postJson('/api/v1/beta/toggle-doubts', ['live' => false]);
-        $toggleRes->assertStatus(200);
-        $toggleRes->assertJsonPath('is_live', false);
-
-        $pageVisBeta = $this->getJson('/api/v1/page-visibility');
-        $pageVisBeta->assertJsonPath('data.doubts', false);
+        $this->getJson('/api/v1/beta/status')->assertStatus(200)->assertJsonPath('doubts.is_live', false);
+        $this->postJson('/api/v1/beta/approve-doubts')->assertNotFound();
+        $this->postJson('/api/v1/beta/toggle-doubts', ['live' => true])->assertNotFound();
+        $this->getJson('/api/v1/page-visibility')->assertJsonPath('data.doubts', false);
     }
 }

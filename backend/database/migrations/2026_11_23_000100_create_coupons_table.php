@@ -12,6 +12,11 @@ return new class extends Migration
         // another name instead of being dropped, so nothing is lost.
         if (Schema::hasTable('coupons') && ! Schema::hasColumn('coupons', 'min_order')) {
             Schema::rename('coupons', 'coupons_legacy');
+
+            // SQLite (tests) keeps index names across a rename, so the new table could not use the same one.
+            if (Schema::getConnection()->getDriverName() === 'sqlite') {
+                Schema::table('coupons_legacy', fn (Blueprint $table) => $table->dropUnique('coupons_code_unique'));
+            }
         }
 
         // Discount codes a student types at checkout. `value` is a percentage (type "percent") or an amount in rupees

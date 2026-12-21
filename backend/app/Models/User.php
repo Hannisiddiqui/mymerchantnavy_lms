@@ -67,6 +67,12 @@ class User extends Authenticatable
 
     protected static function booted(): void
     {
+        static::deleting(function (self $student) {
+            if (! $student->is_preview) {
+                app(\App\Services\Student\AccountWipe::class)->wipe($student);
+            }
+        });
+
         // Switching a student to inactive also ends every session they have open, so the block takes effect at once.
         static::updated(function (self $student) {
             if ($student->wasChanged('is_active') && ! $student->is_active) {

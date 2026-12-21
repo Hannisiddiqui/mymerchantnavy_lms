@@ -3,20 +3,14 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
-  ArrowRight,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Clock,
-  ExternalLink,
-  FileText,
   HelpCircle,
-  Image as ImageIcon,
   MessageSquare,
   Paperclip,
   PlusCircle,
   Send,
-  Sparkles,
   X,
 } from "lucide-react";
 import * as api from "@/lib/api";
@@ -25,7 +19,7 @@ import { timeAgo } from "@/lib/utils";
 import type { DoubtCourse, DoubtItem, DoubtReply } from "@/types";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Card, CardHeader } from "@/components/ui/Card";
+import { Card } from "@/components/ui/Card";
 import { Field, Select } from "@/components/ui/Field";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/States";
@@ -56,67 +50,6 @@ export default function DoubtsPage() {
   const [replyTextMap, setReplyTextMap] = useState<Record<number, string>>({});
   const [replyFileMap, setReplyFileMap] = useState<Record<number, File | null>>({});
   const [isReplyingMap, setIsReplyingMap] = useState<Record<number, boolean>>({});
-  const [isBetaActive, setIsBetaActive] = useState(false);
-  const [isLive, setIsLive] = useState(false);
-  const [isApproving, setIsApproving] = useState(false);
-  const [liveSuccessMsg, setLiveSuccessMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get("beta") === "1" || params.get("beta") === "true") {
-        try {
-          localStorage.setItem("mmn_beta_mode", "true");
-        } catch {}
-        setIsBetaActive(true);
-      } else {
-        try {
-          if (localStorage.getItem("mmn_beta_mode") === "true") {
-            setIsBetaActive(true);
-          }
-        } catch {}
-      }
-    }
-    api.doubts.getBetaStatus().then((res) => {
-      if (res?.doubts) {
-        setIsLive(res.doubts.is_live);
-      }
-    }).catch(() => {
-      const vis = api.pageVisibility.getCached();
-      setIsLive(vis?.doubts === true);
-    });
-  }, []);
-
-  async function handleApproveLive() {
-    setIsApproving(true);
-    try {
-      const res = await api.doubts.approveDoubtsLive();
-      setIsLive(true);
-      setLiveSuccessMsg("🚀 Doubts module is now APPROVED & LIVE on your Admin Dashboard and for all students!");
-      await api.pageVisibility.get();
-      setTimeout(() => setLiveSuccessMsg(null), 6000);
-    } catch (e: any) {
-      setLiveSuccessMsg(e?.message || "Failed to approve.");
-    } finally {
-      setIsApproving(false);
-    }
-  }
-
-  async function handleToggleLive(next: boolean) {
-    setIsApproving(true);
-    try {
-      const res = await api.doubts.toggleDoubtsLive(next);
-      setIsLive(res.is_live);
-      setLiveSuccessMsg(res.message);
-      await api.pageVisibility.get();
-      setTimeout(() => setLiveSuccessMsg(null), 6000);
-    } catch (e: any) {
-      setLiveSuccessMsg(e?.message || "Failed to update.");
-    } finally {
-      setIsApproving(false);
-    }
-  }
-
   const courses: DoubtCourse[] = useMemo(() => metaData?.courses ?? [], [metaData]);
 
   // Auto-select course if only one is available
@@ -299,182 +232,57 @@ export default function DoubtsPage() {
     );
   }
 
+  const textarea =
+    "w-full rounded-xl border border-line bg-white p-3.5 text-sm text-navy-900 placeholder:text-slate-400 outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-100";
+  const pill = (active: boolean) =>
+    `inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition ${
+      active ? "bg-navy-900 text-white shadow-sm dark:bg-brand-600" : "text-slate-600 hover:bg-slate-100"
+    }`;
+
   return (
-    <>
-      <PageHeader
-        title="Doubts & Discussions"
-        subtitle="Get syllabus concepts, formulas, and mock questions clarified by expert faculty."
-      />
+    <div className="mx-auto max-w-3xl">
+      <PageHeader title="Doubts" subtitle="Ask your faculty. Answers appear here." />
 
-      {(isBetaActive || isLive) && (
-        <div className="mb-6 rounded-2xl border border-amber-500/30 bg-gradient-to-r from-amber-500/15 via-brand-500/10 to-amber-500/15 p-4 text-xs shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-amber-500/20 text-amber-700 dark:text-amber-300 ring-1 ring-amber-500/30">
-                {isLive ? <CheckCircle2 className="size-5 text-emerald-600 dark:text-emerald-400" /> : <Sparkles className="size-5" />}
-              </div>
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                    isLive ? "bg-emerald-500/20 text-emerald-800 dark:text-emerald-300" : "bg-amber-500/20 text-amber-900 dark:text-amber-200"
-                  }`}>
-                    {isLive ? "🟢 Approved & Live Platform-Wide" : "🧪 Beta Review Mode"}
-                  </span>
-                  <span className="font-semibold text-slate-900 dark:text-white">
-                    {isLive ? "Doubts Module is Active for All Students" : "Admin Beta Review & Testing"}
-                  </span>
-                </div>
-                <p className="mt-1 text-slate-600 dark:text-slate-300">
-                  {liveSuccessMsg ? (
-                    <strong className="text-emerald-700 dark:text-emerald-300">{liveSuccessMsg}</strong>
-                  ) : isLive ? (
-                    "This feature is live and fully integrated. Faculty and team members can view and reply to student tickets in the Admin Dashboard."
-                  ) : (
-                    "You are testing the Doubts module in Beta preview. Test raising doubts and replying, then approve and make it live in 1 click."
-                  )}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {!isLive ? (
-                <button
-                  type="button"
-                  onClick={handleApproveLive}
-                  disabled={isApproving}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-500 disabled:opacity-50"
-                >
-                  <CheckCircle2 className="size-4" />
-                  <span>{isApproving ? "Approving..." : "✅ Approve & Make Live (1-Click)"}</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => handleToggleLive(false)}
-                  disabled={isApproving}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600/20 px-3 py-2 text-xs font-semibold text-amber-900 transition hover:bg-amber-600/30 dark:text-amber-200 disabled:opacity-50"
-                >
-                  <span>Revert to Beta Testing</span>
-                </button>
-              )}
-
-              <a
-                href="https://api.mymerchantnavy.com/admin/doubts"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300/80 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-              >
-                <span>Admin Dashboard</span>
-                <ExternalLink className="size-3.5 text-slate-400" />
-              </a>
-
-              {isBetaActive && !isLive && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    try {
-                      localStorage.removeItem("mmn_beta_mode");
-                    } catch {}
-                    setIsBetaActive(false);
-                  }}
-                  className="rounded-xl px-2.5 py-2 text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white"
-                >
-                  Dismiss
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Tabs Switcher */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
-        <div className="flex gap-2">
-          <button
-            onClick={() => {
-              setActiveTab("ask");
-              setSuccessMessage(null);
-            }}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
-              activeTab === "ask"
-                ? "bg-brand-600 text-white shadow-sm"
-                : "bg-white text-slate-700 hover:bg-slate-50 border border-line"
-            }`}
-          >
-            <PlusCircle className="size-4" />
-            Raise a Doubt
-          </button>
-          <button
-            onClick={() => setActiveTab("history")}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
-              activeTab === "history"
-                ? "bg-brand-600 text-white shadow-sm"
-                : "bg-white text-slate-700 hover:bg-slate-50 border border-line"
-            }`}
-          >
-            <MessageSquare className="size-4" />
-            My Doubts
-            {doubtsCount > 0 && (
-              <span
-                className={`ml-1 rounded-full px-2 py-0.5 text-xs font-bold ${
-                  activeTab === "history" ? "bg-white/20 text-white" : "bg-slate-100 text-slate-700"
-                }`}
-              >
-                {doubtsCount}
-              </span>
-            )}
-          </button>
-        </div>
-
-        {doubtsCount > 0 && (
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1 text-amber-700 font-semibold ring-1 ring-inset ring-amber-200/60">
-              <span className="size-1.5 rounded-full bg-amber-500" />
-              {openCount} Open
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-green-50 px-2.5 py-1 text-green-700 font-semibold ring-1 ring-inset ring-green-200/60">
-              <span className="size-1.5 rounded-full bg-green-500" />
-              {answeredCount} Answered
-            </span>
-          </div>
-        )}
+      <div className="mb-5 inline-flex rounded-full border border-line bg-white p-1">
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab("ask");
+            setSuccessMessage(null);
+          }}
+          className={pill(activeTab === "ask")}
+        >
+          <PlusCircle className="size-4" />
+          Ask a doubt
+        </button>
+        <button type="button" onClick={() => setActiveTab("history")} className={pill(activeTab === "history")}>
+          <MessageSquare className="size-4" />
+          My doubts{doubtsCount > 0 ? ` (${doubtsCount})` : ""}
+        </button>
       </div>
 
       {successMessage && (
-        <div className="mb-6 flex items-start gap-3 rounded-2xl border border-green-200 bg-green-50/90 p-4 text-green-800">
-          <CheckCircle2 className="size-5 shrink-0 text-green-600 mt-0.5" />
-          <div className="flex-1">
-            <h4 className="font-bold text-green-900">Doubt Submitted!</h4>
-            <p className="mt-0.5 text-sm">{successMessage}</p>
-          </div>
-          <button onClick={() => setSuccessMessage(null)} className="text-green-600 hover:text-green-800">
+        <div role="status" className="mb-5 flex items-center gap-3 rounded-2xl border border-green-200 bg-green-50 p-4 text-sm font-medium text-green-800">
+          <CheckCircle2 className="size-5 shrink-0 text-green-600" />
+          <p className="flex-1">{successMessage}</p>
+          <button type="button" onClick={() => setSuccessMessage(null)} aria-label="Dismiss" className="text-green-600 hover:text-green-800">
             <X className="size-4" />
           </button>
         </div>
       )}
 
       {activeTab === "ask" ? (
-        /* ==================== RAISE A DOUBT FORM ==================== */
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <Card>
-            <CardHeader
-              title={
-                <div className="flex items-center gap-2">
-                  <Sparkles className="size-5 text-brand-600" />
-                  <span>Ask a New Doubt</span>
-                </div>
-              }
-            />
-            <form onSubmit={handleSubmitDoubt} className="p-5 sm:p-6 space-y-5">
-              {formError && (
-                <div className="flex items-center gap-2 rounded-xl bg-red-50 p-3.5 text-sm font-medium text-red-700">
-                  <AlertCircle className="size-4 shrink-0" />
-                  <span>{formError}</span>
-                </div>
-              )}
+        <Card className="shadow-sm">
+          <form onSubmit={handleSubmitDoubt} className="space-y-5 p-5 sm:p-7">
+            {formError && (
+              <div role="alert" className="flex items-center gap-2 rounded-xl bg-red-50 p-3.5 text-sm font-medium text-red-700">
+                <AlertCircle className="size-4 shrink-0" />
+                <span>{formError}</span>
+              </div>
+            )}
 
-              {/* Course Selection */}
-              <Field label="Course" required hint="Select the enrolled course this doubt belongs to">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Course" required>
                 <Select
                   value={selectedCourseId}
                   onChange={(e) => {
@@ -485,7 +293,7 @@ export default function DoubtsPage() {
                   }}
                   required
                 >
-                  <option value="">Select a course...</option>
+                  <option value="">Select a course</option>
                   {courses.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.title}
@@ -493,9 +301,7 @@ export default function DoubtsPage() {
                   ))}
                 </Select>
               </Field>
-
-              {/* Subject Selection (Cascading) */}
-              <Field label="Subject" required hint="Loaded dynamically from selected course">
+              <Field label="Subject" required>
                 <Select
                   value={selectedSubjectId}
                   onChange={(e) => {
@@ -506,9 +312,7 @@ export default function DoubtsPage() {
                   disabled={!selectedCourseId || !subjects.length}
                   required
                 >
-                  <option value="">
-                    {!selectedCourseId ? "Select course first" : subjects.length ? "Select a subject..." : "No subjects available"}
-                  </option>
+                  <option value="">{!selectedCourseId ? "Select course first" : subjects.length ? "Select a subject" : "No subjects yet"}</option>
                   {subjects.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.title}
@@ -516,12 +320,7 @@ export default function DoubtsPage() {
                   ))}
                 </Select>
               </Field>
-
-              {/* Chapter Selection (Cascading & Formatted Chapter No + Name) */}
-              <Field
-                label="Chapter"
-                hint="Formatted clearly as Chapter No + Name (e.g. 01 - Number System)"
-              >
+              <Field label="Chapter">
                 <Select
                   value={selectedTopicId}
                   onChange={(e) => {
@@ -530,13 +329,7 @@ export default function DoubtsPage() {
                   }}
                   disabled={!selectedSubjectId}
                 >
-                  <option value="">
-                    {!selectedSubjectId
-                      ? "Select subject first"
-                      : topics.length
-                      ? "Select a chapter (Optional, or leave for general subject doubt)..."
-                      : "General Subject Doubt (No individual chapters)"}
-                  </option>
+                  <option value="">{selectedSubjectId ? "Any chapter" : "Select subject first"}</option>
                   {topics.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.formatted_name}
@@ -544,347 +337,178 @@ export default function DoubtsPage() {
                   ))}
                 </Select>
               </Field>
+              <Field label="Topic">
+                <Select value={selectedSubtopic} onChange={(e) => setSelectedSubtopic(e.target.value)} disabled={!selectedTopicId}>
+                  <option value="">{selectedTopicId ? "Whole chapter" : "Select chapter first"}</option>
+                  {subtopics.map((st) => (
+                    <option key={st.id} value={st.title}>
+                      {st.title}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
 
-              {/* Auto-Extracted Topic / Sub-Topic Selector */}
-              {selectedTopicId && (
-                <Field
-                  label="Topic / Sub-Topic (Auto-Extracted)"
-                  hint="Automatically extracted from the selected chapter's materials, notes, and practice tests"
-                >
-                  <Select
-                    value={selectedSubtopic}
-                    onChange={(e) => setSelectedSubtopic(e.target.value)}
-                  >
-                    <option value="">General / Entire Chapter</option>
-                    {subtopics.map((st) => (
-                      <option key={st.id} value={st.title}>
-                        {st.title}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-              )}
-
-              {/* Doubt Description */}
-              <Field
-                label="Doubt Description"
+            <Field label="Your question" required>
+              <textarea
+                value={questionText}
+                onChange={(e) => setQuestionText(e.target.value)}
+                rows={6}
+                placeholder="Type your question. Mention the test and question number if it is from a mock test."
+                className={textarea}
                 required
-                hint="Clearly describe the question, formula, concept, or test question you need help with."
-              >
-                <textarea
-                  value={questionText}
-                  onChange={(e) => setQuestionText(e.target.value)}
-                  rows={5}
-                  placeholder="e.g. In kinematics chapter, why do we use v² = u² + 2as instead of v = u + at when time t is unknown? Could you please walk through question 14 step-by-step?"
-                  className="w-full rounded-xl border border-line bg-white p-3.5 text-sm text-navy-900 placeholder:text-slate-400 outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:ring-brand-900/40"
-                  required
-                />
-              </Field>
+              />
+            </Field>
 
-              {/* Attachment Upload */}
-              <Field label="Attachment (Optional)" hint="Attach a screenshot, question photo, or PDF (up to 10MB)">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
-                  <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition">
-                    <Paperclip className="size-4 text-slate-500" />
-                    <span>Choose Image / Document</span>
-                    <input
-                      type="file"
-                      accept="image/*,application/pdf"
-                      onChange={handleFileChange}
-                      className="hidden"
-                    />
-                  </label>
-
-                  {attachmentFile && (
-                    <div className="flex items-center gap-2 rounded-lg bg-brand-50 px-3 py-1.5 text-xs font-medium text-brand-800">
-                      <FileText className="size-3.5 text-brand-600" />
-                      <span className="max-w-[200px] truncate">{attachmentFile.name}</span>
-                      <button
-                        type="button"
-                        onClick={() => setAttachmentFile(null)}
-                        className="text-brand-500 hover:text-brand-800 ml-1"
-                        aria-label="Remove attachment"
-                      >
-                        <X className="size-3.5" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </Field>
-
-              <div className="pt-2">
-                <Button type="submit" loading={isSubmitting} disabled={isSubmitting} className="w-full sm:w-auto">
-                  <Send className="size-4 mr-2" />
-                  Submit Doubt to Faculty
-                </Button>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+              <div className="flex min-w-0 items-center gap-2">
+                <label className="flex cursor-pointer items-center gap-2 rounded-full border border-line px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50">
+                  <Paperclip className="size-4" />
+                  <span className="max-w-[180px] truncate">{attachmentFile ? attachmentFile.name : "Add photo or PDF"}</span>
+                  <input type="file" accept="image/*,application/pdf" onChange={handleFileChange} className="sr-only" />
+                </label>
+                {attachmentFile && (
+                  <button type="button" onClick={() => setAttachmentFile(null)} aria-label="Remove attachment" className="text-slate-400 hover:text-red-600">
+                    <X className="size-4" />
+                  </button>
+                )}
               </div>
-            </form>
-          </Card>
-
-          {/* Guidelines Sidebar Card */}
-          <div className="space-y-5">
-            <Card className="bg-gradient-to-br from-brand-900 via-navy-900 to-navy-950 text-white p-5">
-              <h3 className="font-bold text-base flex items-center gap-2 text-white">
-                <HelpCircle className="size-5 text-brand-300" />
-                How Doubts Work
-              </h3>
-              <ul className="mt-4 space-y-3 text-xs text-slate-300 leading-relaxed">
-                <li className="flex items-start gap-2">
-                  <span className="size-5 rounded-full bg-brand-500/30 text-brand-300 flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">
-                    1
-                  </span>
-                  <span>Select the exact Course, Subject, and Topic to route your question to the relevant faculty specialist.</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="size-5 rounded-full bg-brand-500/30 text-brand-300 flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">
-                    2
-                  </span>
-                  <span>Faculty typically replies within standard academic hours with step-by-step guidance.</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="size-5 rounded-full bg-brand-500/30 text-brand-300 flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">
-                    3
-                  </span>
-                  <span>You can ask follow-up questions inside the thread until the concept is 100% clear.</span>
-                </li>
-              </ul>
-            </Card>
-          </div>
-        </div>
+              <Button type="submit" loading={isSubmitting} disabled={isSubmitting}>
+                <Send className="size-4" />
+                Send doubt
+              </Button>
+            </div>
+          </form>
+        </Card>
       ) : (
-        /* ==================== MY DOUBTS HISTORY LIST ==================== */
-        <div className="space-y-4">
+        <div className="space-y-3">
           {doubtsCount > 0 && (
-            <div className="flex items-center gap-2 mb-2">
-              <span className="text-xs font-semibold text-slate-500 mr-1">Filter:</span>
-              <button
-                onClick={() => setFilterStatus("all")}
-                className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${
-                  filterStatus === "all" ? "bg-navy-900 text-white" : "bg-white text-slate-600 border border-line"
-                }`}
-              >
-                All ({doubtsCount})
-              </button>
-              <button
-                onClick={() => setFilterStatus("open")}
-                className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${
-                  filterStatus === "open" ? "bg-amber-600 text-white" : "bg-white text-slate-600 border border-line"
-                }`}
-              >
-                Open ({openCount})
-              </button>
-              <button
-                onClick={() => setFilterStatus("answered")}
-                className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${
-                  filterStatus === "answered" ? "bg-green-600 text-white" : "bg-white text-slate-600 border border-line"
-                }`}
-              >
-                Answered ({answeredCount})
-              </button>
+            <div className="flex flex-wrap gap-2 text-xs font-semibold">
+              {(
+                [
+                  ["all", `All ${doubtsCount}`],
+                  ["open", `Waiting ${openCount}`],
+                  ["answered", `Answered ${answeredCount}`],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setFilterStatus(value)}
+                  className={`rounded-full border px-3 py-1.5 transition ${
+                    filterStatus === value ? "border-brand-600 bg-brand-50 text-brand-700" : "border-line bg-white text-slate-600"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
           )}
 
           {filteredDoubts.length === 0 ? (
             <EmptyState
               icon={HelpCircle}
-              title={filterStatus === "all" ? "No doubts asked yet" : `No ${filterStatus} doubts`}
-              body="Have questions while solving mock tests or studying? Submit your doubt and get solutions from faculty."
-              action={
-                <Button onClick={() => setActiveTab("ask")} variant="primary">
-                  Ask Your First Doubt
-                </Button>
-              }
+              title={filterStatus === "all" ? "No doubts yet" : "Nothing here"}
+              body="Stuck on a question while studying? Ask your faculty."
+              action={<Button onClick={() => setActiveTab("ask")}>Ask a doubt</Button>}
             />
           ) : (
-            <div className="space-y-3">
-              {filteredDoubts.map((doubt) => {
-                const isExpanded = expandedDoubtId === doubt.id;
-                const replies = doubt.replies ?? [];
-                const isReplying = Boolean(isReplyingMap[doubt.id]);
+            filteredDoubts.map((doubt) => {
+              const isExpanded = expandedDoubtId === doubt.id;
+              const replies = doubt.replies ?? [];
+              const thread = [
+                { id: 0, sender_role: "student", sender_name: "You", message: doubt.question_text, attachment_url: doubt.attachment_url, created_at: doubt.created_at },
+                ...replies,
+              ];
 
-                return (
-                  <Card key={doubt.id} className="overflow-hidden transition shadow-sm hover:border-slate-300">
-                    {/* Header Summary Row */}
-                    <div
-                      onClick={() => setExpandedDoubtId(isExpanded ? null : doubt.id)}
-                      className="flex cursor-pointer flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 sm:p-5 hover:bg-slate-50/60 transition"
-                    >
-                      <div className="space-y-1.5 min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge tone={doubt.status === "answered" ? "green" : doubt.status === "closed" ? "slate" : "amber"}>
-                            {doubt.status === "answered" ? "Answered" : doubt.status === "closed" ? "Closed" : "Open"}
-                          </Badge>
-                          <span className="rounded-md bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-700">
-                            {doubt.subject_title}
-                          </span>
-                          <span className="text-xs font-medium text-slate-500">
-                            Topic: <strong className="text-navy-900">{doubt.formatted_topic}</strong>
-                          </span>
+              return (
+                <Card key={doubt.id} className="overflow-hidden shadow-sm">
+                  <button
+                    type="button"
+                    onClick={() => setExpandedDoubtId(isExpanded ? null : doubt.id)}
+                    aria-expanded={isExpanded}
+                    className="flex w-full items-start gap-3 p-4 text-left transition hover:bg-slate-50 sm:p-5"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-navy-900 line-clamp-2">{doubt.question_text}</span>
+                      <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+                        <Badge tone={doubt.status === "answered" ? "green" : doubt.status === "closed" ? "slate" : "amber"}>
+                          {doubt.status === "answered" ? "Answered" : doubt.status === "closed" ? "Closed" : "Waiting"}
+                        </Badge>
+                        <span>{doubt.subject_title}</span>
+                        <span>·</span>
+                        <span>{timeAgo(doubt.created_at)}</span>
+                      </span>
+                    </span>
+                    {isExpanded ? <ChevronUp className="size-4 shrink-0 text-slate-400" /> : <ChevronDown className="size-4 shrink-0 text-slate-400" />}
+                  </button>
+
+                  {isExpanded && (
+                    <div className="space-y-3 border-t border-line p-4 sm:p-5">
+                      {thread.map((m) => {
+                        const faculty = m.sender_role === "admin";
+                        return (
+                          <div key={m.id} className={`flex ${faculty ? "justify-start" : "justify-end"}`}>
+                            <div
+                              className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm ${
+                                faculty ? "rounded-bl-md bg-slate-100 text-slate-700" : "rounded-br-md bg-brand-600 text-white"
+                              }`}
+                            >
+                              <p className={`text-[11px] font-semibold ${faculty ? "text-brand-700" : "text-white/75"}`}>
+                                {faculty ? `${m.sender_name} · Faculty` : "You"} · {timeAgo(m.created_at)}
+                              </p>
+                              <p className="mt-0.5 whitespace-pre-wrap break-words leading-relaxed">{m.message}</p>
+                              {m.attachment_url && (
+                                <a href={m.attachment_url} target="_blank" rel="noopener noreferrer" className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold underline">
+                                  <Paperclip className="size-3" /> Attachment
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+
+                      {doubt.status !== "closed" && (
+                        <div className="flex items-end gap-2 border-t border-line pt-3">
+                          <label className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full border border-line text-slate-500 hover:bg-slate-50" title={replyFileMap[doubt.id]?.name ?? "Attach a file"}>
+                            <Paperclip className={`size-4 ${replyFileMap[doubt.id] ? "text-brand-600" : ""}`} />
+                            <input
+                              type="file"
+                              accept="image/*,application/pdf"
+                              aria-label="Attach a file"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0] ?? null;
+                                setReplyFileMap((prev) => ({ ...prev, [doubt.id]: f }));
+                              }}
+                              className="sr-only"
+                            />
+                          </label>
+                          <textarea
+                            value={replyTextMap[doubt.id] ?? ""}
+                            onChange={(e) => setReplyTextMap((prev) => ({ ...prev, [doubt.id]: e.target.value }))}
+                            rows={1}
+                            aria-label="Follow-up message"
+                            placeholder={replyFileMap[doubt.id]?.name ? `Attached: ${replyFileMap[doubt.id]?.name}` : "Write a follow-up"}
+                            className={textarea}
+                          />
+                          <Button
+                            onClick={() => handleSendReply(doubt.id)}
+                            loading={Boolean(isReplyingMap[doubt.id])}
+                            disabled={!replyTextMap[doubt.id]?.trim()}
+                            aria-label="Send follow-up"
+                          >
+                            <Send className="size-4" />
+                          </Button>
                         </div>
-
-                        <p className="text-sm font-medium text-slate-800 line-clamp-2">
-                          {doubt.question_text}
-                        </p>
-
-                        <div className="flex items-center gap-3 text-[11px] text-slate-400">
-                          <span className="flex items-center gap-1">
-                            <Clock className="size-3" />
-                            {timeAgo(doubt.created_at)}
-                          </span>
-                          <span>•</span>
-                          <span>{doubt.course_title}</span>
-                          {replies.length > 0 && (
-                            <>
-                              <span>•</span>
-                              <span className="font-semibold text-brand-600">
-                                {replies.length} {replies.length === 1 ? "response" : "responses"}
-                              </span>
-                            </>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                        <span className="text-xs font-semibold text-brand-600 flex items-center gap-1">
-                          {isExpanded ? "Hide Discussion" : "View Discussion"}
-                          {isExpanded ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
-                        </span>
-                      </div>
+                      )}
                     </div>
-
-                    {/* Expandable Conversation Thread */}
-                    {isExpanded && (
-                      <div className="border-t border-line bg-slate-50/50 p-4 sm:p-6 space-y-4">
-                        {/* Original Question Card */}
-                        <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4 space-y-2">
-                          <div className="flex items-center justify-between text-xs font-bold text-amber-800">
-                            <span>Your Question</span>
-                            <span className="font-normal text-amber-700">{timeAgo(doubt.created_at)}</span>
-                          </div>
-                          <p className="text-sm text-slate-900 whitespace-pre-wrap leading-relaxed">{doubt.question_text}</p>
-                          {doubt.attachment_url && (
-                            <div className="pt-2">
-                              <a
-                                href={doubt.attachment_url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-50"
-                              >
-                                <Paperclip className="size-3.5" />
-                                View Attached File
-                              </a>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Thread Replies */}
-                        {replies.length > 0 ? (
-                          <div className="space-y-3 pt-2">
-                            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                              Discussion Thread ({replies.length})
-                            </h4>
-                            <div className="space-y-2.5">
-                              {replies.map((reply) => {
-                                const isFaculty = reply.sender_role === "admin";
-                                return (
-                                  <div
-                                    key={reply.id}
-                                    className={`rounded-xl border p-4 text-xs sm:text-sm leading-relaxed ${
-                                      isFaculty
-                                        ? "border-brand-200 bg-white ml-2 sm:ml-4 shadow-sm"
-                                        : "border-slate-200 bg-slate-100/70 mr-2 sm:mr-4"
-                                    }`}
-                                  >
-                                    <div className="flex items-center justify-between mb-1.5">
-                                      <span
-                                        className={`font-bold flex items-center gap-1.5 ${
-                                          isFaculty ? "text-brand-700" : "text-navy-900"
-                                        }`}
-                                      >
-                                        {isFaculty && <CheckCircle2 className="size-4 text-brand-600" />}
-                                        {isFaculty ? `${reply.sender_name} (Faculty)` : "You"}
-                                      </span>
-                                      <span className="text-[11px] text-slate-400">{timeAgo(reply.created_at)}</span>
-                                    </div>
-                                    <p className="whitespace-pre-wrap text-slate-800">{reply.message}</p>
-                                    {reply.attachment_url && (
-                                      <div className="pt-2">
-                                        <a
-                                          href={reply.attachment_url}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline"
-                                        >
-                                          <Paperclip className="size-3" />
-                                          View Attachment
-                                        </a>
-                                      </div>
-                                    )}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="rounded-xl border border-dashed border-slate-200 bg-white p-4 text-center text-xs text-slate-500">
-                            Faculty has received your doubt and is reviewing it. You will see their answer here.
-                          </div>
-                        )}
-
-                        {/* Follow-up Reply Box */}
-                        {doubt.status !== "closed" && (
-                          <div className="pt-3 border-t border-line">
-                            <h5 className="text-xs font-semibold text-slate-700 mb-2">
-                              Have a follow-up question or need further clarification?
-                            </h5>
-                            <div className="space-y-2">
-                              <textarea
-                                value={replyTextMap[doubt.id] ?? ""}
-                                onChange={(e) =>
-                                  setReplyTextMap((prev) => ({ ...prev, [doubt.id]: e.target.value }))
-                                }
-                                rows={3}
-                                placeholder="Write your follow-up message to the faculty..."
-                                className="w-full rounded-xl border border-line bg-white p-3 text-xs sm:text-sm text-navy-900 placeholder:text-slate-400 outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100"
-                              />
-
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50">
-                                  <Paperclip className="size-3.5 text-slate-400" />
-                                  <span>{replyFileMap[doubt.id]?.name ?? "Attach file (Optional)"}</span>
-                                  <input
-                                    type="file"
-                                    accept="image/*,application/pdf"
-                                    onChange={(e) => {
-                                      const f = e.target.files?.[0] ?? null;
-                                      setReplyFileMap((prev) => ({ ...prev, [doubt.id]: f }));
-                                    }}
-                                    className="hidden"
-                                  />
-                                </label>
-
-                                <Button
-                                  size="sm"
-                                  onClick={() => handleSendReply(doubt.id)}
-                                  loading={isReplying}
-                                  disabled={isReplying || !replyTextMap[doubt.id]?.trim()}
-                                >
-                                  <Send className="size-3.5 mr-1" />
-                                  Send Follow-up
-                                </Button>
-                              </div>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </Card>
-                );
-              })}
-            </div>
+                  )}
+                </Card>
+              );
+            })
           )}
         </div>
       )}
-    </>
+    </div>
   );
 }

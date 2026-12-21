@@ -36,8 +36,12 @@ return [
 
     // Link with the WordPress site (mymerchantnavy.com). Both sites hold the same long random secret; every message
     // between them is signed with it. Empty = the link is switched off.
+    // Deleting a student also erases them from the website and Odoo. Off outside production so tests never touch them.
+    'wipe_external' => env('LMS_WIPE_EXTERNAL', env('APP_ENV') === 'production'),
+
     'wordpress' => [
         'secret' => env('LMS_WP_SECRET'),
+        'url' => env('LMS_WP_URL', 'https://mymerchantnavy.com'),
         'sso_minutes' => 5,   // how long a "go to my course" sign-in link works (and only once)
     ],
 

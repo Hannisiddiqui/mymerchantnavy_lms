@@ -3,6 +3,7 @@ import "katex/dist/katex.min.css";
 import "./globals.css";
 import { brand } from "@/lib/config";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
+import { ErrorCatcher } from "@/components/system/ErrorCatcher";
 import { SupportChatbot } from "@/components/support/SupportChatbot";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +34,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <ThemeProvider>
           {children}
           <SupportChatbot />
+          <ErrorCatcher />
         </ThemeProvider>
       </body>
     </html>

@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Topbar } from "@/components/layout/Topbar";
-import { BetaReviewBar } from "@/components/layout/BetaReviewBar";
 import { PageVisibilityGuard } from "@/components/layout/PageVisibilityGuard";
 import * as api from "@/lib/api";
 import { useApi } from "@/lib/use-api";
@@ -315,7 +314,6 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
 
   return (
     <div className="min-h-dvh">
-      <BetaReviewBar />
       <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} collapsed={collapsed} onToggleCollapsed={() => setCollapsed((c) => !c)} />
       <div className={cn("transition-all duration-200", collapsed ? "lg:pl-[4.5rem]" : "lg:pl-64")}>
         <Topbar onMenu={() => setMenuOpen(true)} />

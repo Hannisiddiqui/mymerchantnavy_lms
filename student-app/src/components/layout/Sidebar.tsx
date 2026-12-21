@@ -238,21 +238,6 @@ export function Sidebar({
               <p className="mt-1 text-[11px] text-amber-200/80">
                 You are previewing the Doubts feature before it is live for all students.
               </p>
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await api.doubts.approveDoubtsLive();
-                    await api.pageVisibility.get();
-                    window.location.reload();
-                  } catch (e: any) {
-                    alert(e?.message || "Failed to approve doubts");
-                  }
-                }}
-                className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-2 py-1.5 text-center text-[11px] font-semibold text-white shadow-sm transition hover:bg-emerald-500"
-              >
-                <span>✅ Approve & Make Live</span>
-              </button>
             </div>
           )}
           <div className={cn("rounded-xl bg-white/5 p-4 ring-1 ring-white/10", label)}>

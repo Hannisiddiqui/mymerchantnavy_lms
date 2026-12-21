@@ -345,43 +345,6 @@ class DoubtController extends Controller
     }
 
     /**
-     * One-click approval to push doubts feature live from LMS or Admin.
-     */
-    public function approveDoubts(Request $request): JsonResponse
-    {
-        Setting::set('doubts_live', '1', 'Doubts live state');
-        Setting::set('page_visibility_doubts', '1', 'Doubts page visibility in student menu');
-
-        return response()->json([
-            'success' => true,
-            'is_live' => true,
-            'message' => 'Doubts module is now LIVE for all students across the platform!',
-            'admin_url' => url('/admin/doubts'),
-        ]);
-    }
-
-    /**
-     * Toggle doubts feature between live and beta.
-     */
-    public function toggleDoubts(Request $request): JsonResponse
-    {
-        $current = filter_var(Setting::get('doubts_live', Setting::get('page_visibility_doubts', '0')), FILTER_VALIDATE_BOOLEAN);
-        $live = $request->has('live') ? $request->boolean('live') : ! $current;
-
-        Setting::set('doubts_live', $live ? '1' : '0', 'Doubts live state');
-        Setting::set('page_visibility_doubts', $live ? '1' : '0', 'Doubts page visibility in student menu');
-
-        return response()->json([
-            'success' => true,
-            'is_live' => $live,
-            'message' => $live
-                ? 'Doubts module is now LIVE for all students across the platform!'
-                : 'Doubts module reverted to Beta testing mode.',
-            'admin_url' => url('/admin/doubts'),
-        ]);
-    }
-
-    /**
      * Extract topic headings from the chapter's Study Material PDF (cached) or HTML notes (h1-h6).
      */
     protected function extractChapterTopics(Chapter $ch): array

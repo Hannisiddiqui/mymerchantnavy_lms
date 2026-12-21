@@ -97,9 +97,11 @@ class StudentAccountDeletion extends Page implements HasTable
                     ->color('danger')
                     ->requiresConfirmation()
                     ->modalHeading('Permanently Delete Student Account')
-                    ->modalDescription('Warning: This action CANNOT be undone. The student will be permanently deleted along with all their test attempts, exam answers, notes, submissions, and active login sessions.')
+                    ->modalDescription('Warning: This action CANNOT be undone. The student is erased from the LMS, the website and Odoo.')
                     ->modalSubmitActionLabel('Yes, Permanently Delete')
                     ->form([
+                        \Filament\Forms\Components\TextInput::make('confirm')
+                            ->label('Type DELETE to confirm')->required()->in(['DELETE']),
                         Select::make('reason')
                             ->label('Reason for Deletion')
                             ->required()
@@ -159,6 +161,8 @@ class StudentAccountDeletion extends Page implements HasTable
                     ->modalHeading('Permanently Delete Selected Students?')
                     ->modalDescription('Warning: All selected students will be permanently removed along with all their history and sessions. This action will be audited in the Activity Log.')
                     ->form([
+                        \Filament\Forms\Components\TextInput::make('confirm')
+                            ->label('Type DELETE to confirm')->required()->in(['DELETE']),
                         Select::make('reason')
                             ->label('Reason for Bulk Deletion')
                             ->required()

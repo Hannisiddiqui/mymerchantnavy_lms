@@ -68,6 +68,7 @@ class SupportController extends Controller
             'notes' => filter_var(Setting::get('page_visibility_notes', '1'), FILTER_VALIDATE_BOOLEAN),
             'profile' => filter_var(Setting::get('page_visibility_profile', '1'), FILTER_VALIDATE_BOOLEAN),
             'doubts' => filter_var(Setting::get('doubts_live', Setting::get('page_visibility_doubts', '1')), FILTER_VALIDATE_BOOLEAN),
+            'free_mock_tests' => filter_var(Setting::get('free_mock_tests_live', Setting::get('page_visibility_free_mock_tests', '0')), FILTER_VALIDATE_BOOLEAN),
         ];
     }
 
@@ -91,25 +92,34 @@ class SupportController extends Controller
         ];
     }
 
+    private static function chatKey(int $id): string
+    {
+        return substr(hash_hmac('sha256', "support-chat.{$id}", (string) config('app.key')), 0, 32);
+    }
+
     /**
      * A student's support & chat history for real-time two-way synchronization.
      */
     public function myQueries(Request $request): JsonResponse
     {
         $user = $request->user('sanctum');
-        $email = $request->query('email', $user?->email);
-        $studentId = $user?->id;
+        // A visitor who is not signed in can only read the chats they started: each comes with its own key.
+        $ids = collect(explode(',', (string) $request->query('chats')))->take(10)
+            ->map(fn (string $pair) => explode('.', $pair, 2))
+            ->filter(fn (array $pair) => count($pair) === 2 && hash_equals(self::chatKey((int) $pair[0]), $pair[1]))
+            ->map(fn (array $pair) => (int) $pair[0])->values()->all();
 
-        if (! $studentId && ! $email) {
+        if (! $user && ! $ids) {
             return response()->json(['data' => []]);
         }
 
-        $queries = SupportQuery::where(function ($q) use ($studentId, $email) {
-                if ($studentId) {
-                    $q->where('student_id', $studentId);
-                }
-                if ($email) {
-                    $q->orWhere('email', $email);
+        $queries = SupportQuery::where(function ($q) use ($user, $ids) {
+                $q->whereIn('id', $ids);
+                if ($user) {
+                    $q->orWhere('student_id', $user->id);
+                    if ($user->email) {
+                        $q->orWhere('email', $user->email);
+                    }
                 }
             })
             ->orderBy('id', 'desc')
@@ -771,6 +781,7 @@ Key Instructions:
     {
         $data = $request->validate([
             'query_id' => ['nullable', 'integer'],
+            'chat_key' => ['nullable', 'string', 'max:64'],
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
@@ -780,6 +791,7 @@ Key Instructions:
         ]);
 
         $user = $request->user('sanctum');
+        $signedIn = $user;
         $recipient = Setting::get('support_email', 'support.mymerchantnavy@gmail.com');
         $category = ! empty($data['category']) ? $data['category'] : 'General Inquiry';
         $channel = ! empty($data['channel']) ? $data['channel'] : 'web_chat';
@@ -812,9 +824,11 @@ Key Instructions:
 
         $queryRecord = null;
         if (! empty($data['query_id'])) {
-            $queryRecord = SupportQuery::where('id', $data['query_id'])
-                ->where(fn ($q) => $q->where('student_id', $user?->id)->orWhere('email', $email))
-                ->first();
+            // Adding to an existing chat needs proof it is yours: its key, or being signed in as its owner.
+            $queryRecord = SupportQuery::find($data['query_id']);
+            $mine = $queryRecord && (hash_equals(self::chatKey($queryRecord->id), (string) ($data['chat_key'] ?? ''))
+                || ($signedIn && ($queryRecord->student_id === $signedIn->id || $queryRecord->email === $signedIn->email)));
+            $queryRecord = $mine ? $queryRecord : null;
         }
 
         if ($queryRecord) {
@@ -888,6 +902,7 @@ Key Instructions:
             description: "Student {$name} ({$email}) submitted {$category} via in-app chatbot.",
             properties: [
                 'query_id' => $queryRecord->id,
+            'chat_key' => self::chatKey($queryRecord->id),
                 'name' => $name,
                 'email' => $email,
                 'phone' => $phone,
@@ -900,6 +915,7 @@ Key Instructions:
         return response()->json([
             'ok' => true,
             'query_id' => $queryRecord->id,
+            'chat_key' => self::chatKey($queryRecord->id),
             'message' => 'Thank you! Your query has been received by our site support team. We will review and reply directly to your chat and email.',
         ]);
     }

@@ -508,32 +508,24 @@ class ListSupportQueries extends ListRecords
         if (! $query) {
             return;
         }
-        $webhook = \App\Models\Setting::get('odoo_crm_webhook_url', '');
-        if (blank($webhook)) {
+        $res = \App\Services\Odoo\OdooCrmService::syncLead([
+            'name' => $query->name ?: ('Student ' . ($query->phone ?: '')),
+            'email' => $query->email ?: '',
+            'phone' => $query->phone ?: '',
+            'course' => $query->category ?: 'General',
+            'source' => 'LMS Live Chat (' . ($query->category ?: 'Support') . ')',
+            'notes' => $query->message ?: '',
+        ]);
+
+        if ($res['ok'] ?? false) {
             Notification::make()
-                ->title('Odoo CRM Webhook URL not configured')
-                ->body('Set the Odoo Webhook URL in Settings → Customize Login Page first.')
-                ->warning()
-                ->send();
-            return;
-        }
-        try {
-            \Illuminate\Support\Facades\Http::timeout(8)->post($webhook, [
-                'name' => $query->name ?: ('Student ' . ($query->phone ?: '')),
-                'email' => $query->email ?: '',
-                'phone' => $query->phone ?: '',
-                'source' => 'LMS Live Chat (' . ($query->category ?: 'Support') . ')',
-                'notes' => $query->message ?: '',
-                'created_date' => optional($query->created_at)->toIso8601String(),
-            ]);
-            Notification::make()
-                ->title('Lead sent to Odoo CRM')
+                ->title($res['message'] ?? 'Lead sent to Odoo CRM')
                 ->success()
                 ->send();
-        } catch (\Throwable $e) {
+        } else {
             Notification::make()
                 ->title('Could not send to Odoo CRM')
-                ->body($e->getMessage())
+                ->body($res['message'] ?? 'Check Odoo CRM connection.')
                 ->danger()
                 ->send();
         }

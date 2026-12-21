@@ -33,6 +33,7 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::prefix('v1')->group(function () {
+    Route::post('errors', \App\Http\Controllers\Api\V1\ErrorReportController::class)->middleware('throttle:30,1');
     // ---- Student Batches Store & Unified Razorpay Config ----
     Route::get('payments/config', [BatchController::class, 'paymentConfig']);
     // Razorpay tells us a payment went through (the app's course purchases)
@@ -63,8 +64,6 @@ Route::prefix('v1')->group(function () {
 
     // ---- Beta Features & One-Click Approval (LMS & Admin) ----
     Route::get('beta/status', [DoubtController::class, 'betaStatus']);
-    Route::post('beta/approve-doubts', [DoubtController::class, 'approveDoubts']);
-    Route::post('beta/toggle-doubts', [DoubtController::class, 'toggleDoubts']);
 
     // ---- Phone Validation (WordPress Forms & Integrations) ----
     Route::post('phone/validate', [PhoneValidationController::class, 'validatePhone'])->middleware('throttle:60,1');

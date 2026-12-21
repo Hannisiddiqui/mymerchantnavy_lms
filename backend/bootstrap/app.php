@@ -23,5 +23,13 @@ return Application::configure(basePath: dirname(__DIR__))
         });
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        // Every server error also lands in Admin > Bug Catcher.
+        $exceptions->report(function (\Throwable $e) {
+            try {
+                \App\Models\ErrorReport::capture('lms-server', class_basename($e).': '.$e->getMessage(),
+                    app()->runningInConsole() ? null : request()->url(), $e->getFile().':'.$e->getLine());
+            } catch (\Throwable) {
+                // the database itself may be what broke
+            }
+        });
     })->create();

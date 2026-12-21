@@ -49,16 +49,3 @@ export interface BetaStatusResponse {
 export async function getBetaStatus(): Promise<BetaStatusResponse> {
   return request<BetaStatusResponse>("/beta/status");
 }
-
-export async function approveDoubtsLive(): Promise<{ success: boolean; is_live: boolean; message: string; admin_url: string }> {
-  return request<{ success: boolean; is_live: boolean; message: string; admin_url: string }>("/beta/approve-doubts", {
-    method: "POST",
-  });
-}
-
-export async function toggleDoubtsLive(live?: boolean): Promise<{ success: boolean; is_live: boolean; message: string; admin_url: string }> {
-  return request<{ success: boolean; is_live: boolean; message: string; admin_url: string }>("/beta/toggle-doubts", {
-    method: "POST",
-    body: JSON.stringify(typeof live === "boolean" ? { live } : {}),
-  });
-}

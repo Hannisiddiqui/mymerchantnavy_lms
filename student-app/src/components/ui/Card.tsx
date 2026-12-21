@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 
 export function Card({ className, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("rounded-2xl border border-line bg-white dark:border-slate-800 dark:bg-slate-900", className)} {...rest} />;
+  return <div className={cn("rounded-2xl border border-line bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900", className)} {...rest} />;
 }
 
 export function CardHeader({ title, action, className }: { title: React.ReactNode; action?: React.ReactNode; className?: string }) {

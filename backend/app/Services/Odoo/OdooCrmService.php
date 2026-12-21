@@ -256,6 +256,39 @@ class OdooCrmService
         }
     }
 
+    /** Permanently deletes this person's CRM leads and contact. Throws when Odoo cannot be reached. */
+    public static function erase(string $email, string $phone): void
+    {
+        $url = trim((string) Setting::get('odoo_crm_url', self::DEFAULT_URL)) ?: self::DEFAULT_URL;
+        $db = trim((string) Setting::get('odoo_crm_db', self::DEFAULT_DB)) ?: self::DEFAULT_DB;
+        $uid = (int) (Setting::get('odoo_crm_uid', (string) self::DEFAULT_UID) ?: self::DEFAULT_UID);
+        $key = trim((string) Setting::get('odoo_crm_api_key', self::DEFAULT_KEY)) ?: self::DEFAULT_KEY;
+
+        // "=ilike" treats _ and % as wildcards: escape them, or another person's address could match.
+        $pattern = addcslashes($email, '\\%_');
+
+        foreach (['crm.lead' => 'email_from', 'res.partner' => 'email'] as $model => $emailField) {
+            $any = [];
+            if ($email !== '') {
+                $any[] = [$emailField, '=ilike', $pattern];
+            }
+            if ($phone !== '') {
+                $any[] = ['phone_sanitized', 'like', $phone];
+            }
+            if (! $any) {
+                return;
+            }
+            $domain = [...array_fill(0, count($any) - 1, '|'), ...$any];
+            if ($model === 'res.partner') {
+                $domain = [['user_ids', '=', false], ...$domain]; // never a staff login
+            }
+            $ids = self::executeKw($url, $db, $uid, $key, $model, 'search', [$domain], ['context' => ['active_test' => false]]);
+            if ($ids) {
+                self::executeKw($url, $db, $uid, $key, $model, 'unlink', [$ids]);
+            }
+        }
+    }
+
     /** Execute a JSON-RPC call against Odoo's object service. */
     private static function executeKw(string $url, string $db, int $uid, string $key, string $model, string $method, array $args, ?array $kwargs = null): mixed
     {
