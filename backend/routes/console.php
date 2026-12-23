@@ -10,6 +10,9 @@ use Illuminate\Support\Facades\Schedule;
 // Submit tests whose time ran out (student closed the browser, lost connection…)
 Schedule::command('attempts:auto-submit')->everyMinute()->withoutOverlapping();
 
+// Send saved leads to Odoo, retrying the ones that failed
+Schedule::command('leads:sync')->everyMinute()->withoutOverlapping();
+
 // "Live class starting soon" notifications
 Schedule::command('live-classes:remind')->everyMinute()->withoutOverlapping();
 

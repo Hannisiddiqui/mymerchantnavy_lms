@@ -55,7 +55,7 @@ class AuthController extends Controller
                 'beta_otp_enabled' => filter_var(Setting::get('beta_otp_login_enabled', true), FILTER_VALIDATE_BOOLEAN),
                 'beta_otp_channel' => Setting::get('beta_otp_channel', 'whatsapp'),
                 'otp_provider' => Setting::get('otp_sms_provider', config('otp.driver', 'log')),
-                'whatsapp_otp_ready' => Setting::get('otp_sms_provider', 'log') === 'whatsapp'
+                'whatsapp_otp_ready' => in_array(Setting::get('otp_sms_provider', 'log'), ['whatsapp', 'msg91_whatsapp'], true)
                     && filled(Setting::get('otp_sms_api_key', ''))
                     && filled(Setting::get('otp_sms_sender_id', '')),
                 'razorpay' => app(RazorpayClient::class)->publicConfig(),
@@ -116,7 +116,7 @@ class AuthController extends Controller
             'data' => (object) $data,
             'message' => $column === 'email'
                 ? 'Code emailed'
-                : ($channel === 'whatsapp' && $provider === 'whatsapp' && filled(Setting::get('otp_sms_api_key', ''))
+                : ($channel === 'whatsapp' && in_array($provider, ['whatsapp', 'msg91_whatsapp'], true) && filled(Setting::get('otp_sms_api_key', ''))
                     ? 'OTP sent on WhatsApp'
                     : ($betaOtp || $provider === 'free_instant' ? 'Beta OTP generated' : 'OTP sent to mobile number')),
         ]);
@@ -164,14 +164,14 @@ class AuthController extends Controller
 
         $autoOdoo = filter_var(Setting::get('odoo_auto_sync_logins', '1'), FILTER_VALIDATE_BOOLEAN);
         if ($autoOdoo && ! $user->enrollments()->exists()) {
-            \App\Services\Odoo\OdooCrmService::syncLead([
+            \App\Models\Lead::capture([
                 'name' => $user->name ?: ('Student ' . ($user->phone ?: $user->email)),
                 'email' => $user->email ?? '',
                 'phone' => $user->phone ?? '',
                 'course' => $user->target_exam ?? '',
                 'source' => 'LMS Login / Registration (' . strtoupper($column) . ')',
                 'notes' => 'Auto-synced on LMS OTP login/signup',
-            ]);
+            ], $user->id);
         }
 
         return response()->json([

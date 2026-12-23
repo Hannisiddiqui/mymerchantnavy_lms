@@ -9,6 +9,7 @@ export interface PageVisibilitySettings {
   notes: boolean;
   profile: boolean;
   doubts?: boolean;
+  free_mock_tests?: boolean;
 }
 
 export const defaultPageVisibility: PageVisibilitySettings = {
@@ -20,6 +21,7 @@ export const defaultPageVisibility: PageVisibilitySettings = {
   notes: true,
   profile: true,
   doubts: false,
+  free_mock_tests: false,
 };
 
 let cachedVisibility: PageVisibilitySettings | null = null;

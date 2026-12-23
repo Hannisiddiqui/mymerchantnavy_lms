@@ -22,6 +22,15 @@ class Course extends Model
         'description',
         'thumbnail_path',
         'is_active',
+        'is_free_catalog',
+        'catalog_type',
+        'price_inr',
+        'compare_at_price_inr',
+        'is_featured_promo',
+        'is_published',
+        'starts_at',
+        'ends_at',
+        'max_attempts',
         'validity_type',
         'validity_duration_months',
         'validity_duration_days',
@@ -32,10 +41,38 @@ class Course extends Model
     {
         return [
             'is_active' => 'boolean',
+            'is_free_catalog' => 'boolean',
+            'is_featured_promo' => 'boolean',
+            'is_published' => 'boolean',
+            'price_inr' => 'float',
+            'compare_at_price_inr' => 'float',
+            'starts_at' => 'datetime',
+            'ends_at' => 'datetime',
+            'max_attempts' => 'integer',
             'validity_duration_months' => 'integer',
             'validity_duration_days' => 'integer',
             'validity_fixed_expiry_date' => 'date',
         ];
+    }
+
+    public function effectivePrice(): float
+    {
+        return max(0.0, round((float) ($this->price_inr ?? 0), 2));
+    }
+
+    public function isFree(): bool
+    {
+        return $this->effectivePrice() <= 0;
+    }
+
+    public function scopeFreeCatalog($query)
+    {
+        return $query->where('is_free_catalog', true);
+    }
+
+    public function scopeRegularCatalog($query)
+    {
+        return $query->where('is_free_catalog', false);
     }
 
     /** Calculate the exact expiry timestamp based on purchase date and course validity rules. */

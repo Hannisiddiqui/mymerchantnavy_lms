@@ -68,6 +68,7 @@ class SupportController extends Controller
             'notes' => filter_var(Setting::get('page_visibility_notes', '1'), FILTER_VALIDATE_BOOLEAN),
             'profile' => filter_var(Setting::get('page_visibility_profile', '1'), FILTER_VALIDATE_BOOLEAN),
             'doubts' => filter_var(Setting::get('doubts_live', Setting::get('page_visibility_doubts', '1')), FILTER_VALIDATE_BOOLEAN),
+            'free_mock_tests' => filter_var(Setting::get('free_mock_tests_live', Setting::get('page_visibility_free_mock_tests', '0')), FILTER_VALIDATE_BOOLEAN),
         ];
     }
 

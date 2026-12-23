@@ -26,6 +26,13 @@ class AttemptService
     /** Starts a new attempt, or resumes the unfinished one (e.g. after the browser was closed). */
     public function start(User $user, Test $test, string $timerMode = 'system', ?int $customMinutes = null): TestAttempt
     {
+        if ($test->starts_at && now()->lt($test->starts_at)) {
+            throw ValidationException::withMessages(['test' => 'This mock test opens on '.$test->starts_at->timezone('Asia/Kolkata')->format('d M Y, h:i A').'.']);
+        }
+        if ($test->ends_at && now()->gt($test->ends_at)) {
+            throw ValidationException::withMessages(['test' => 'This mock test window has closed.']);
+        }
+
         $questionsCount = $test->questions()->count();
         if ($questionsCount === 0) {
             throw ValidationException::withMessages(['test' => 'This test has no questions yet.']);
@@ -64,6 +71,14 @@ class AttemptService
                 $this->finish($open, AttemptStatus::AutoSubmitted); // time ran out while the student was away
             }
 
+            $maxAttempts = $test->max_attempts ?? $test->course?->max_attempts;
+            if ($maxAttempts !== null && $maxAttempts > 0) {
+                $usedAttempts = TestAttempt::where('user_id', $user->id)->where('test_id', $test->id)->count();
+                if ($usedAttempts >= $maxAttempts) {
+                    throw ValidationException::withMessages(['test' => "Maximum attempt limit ({$maxAttempts}) reached for this test."]);
+                }
+            }
+
             return TestAttempt::create([
                 'user_id' => $user->id,
                 'test_id' => $test->id,
@@ -100,9 +115,7 @@ class AttemptService
 
         // Answers sent with the final submit count only if they arrive within the allowed window.
         if ($finalAnswers && ! now()->gt($attempt->deadline_at->copy()->addSeconds(self::GRACE_SECONDS))) {
-            foreach ($finalAnswers as $questionId => $data) {
-                $this->store($attempt, (int) $questionId, $data);
-            }
+            $this->storeMany($attempt, $finalAnswers);
         }
 
         return $this->finish($attempt, $late ? AttemptStatus::AutoSubmitted : AttemptStatus::Submitted);
@@ -137,6 +150,46 @@ class AttemptService
                 'visited' => (bool) ($data['visited'] ?? true),
             ],
         );
+    }
+
+    /** Same checks and result as store(), for a whole paper at once: 4 queries instead of about 4 per answer. */
+    private function storeMany(TestAttempt $attempt, array $answers): void
+    {
+        $questionIds = array_map('intval', array_keys($answers));
+        $valid = $attempt->test->questions()->whereIn('questions.id', $questionIds)->pluck('questions.id')->all();
+        abort_if(array_diff($questionIds, $valid), 422, 'Unknown question.');
+
+        $options = [];
+        foreach ($answers as $questionId => $data) {
+            if (($data['selectedOptionId'] ?? null) !== null) {
+                $options[(int) $data['selectedOptionId']] = (int) $questionId;
+            }
+        }
+        $found = QuestionOption::whereIn('id', array_keys($options))->pluck('question_id', 'id');
+        foreach ($options as $optionId => $questionId) {
+            abort_unless(($found[$optionId] ?? null) === $questionId, 422, 'Unknown option.');
+        }
+
+        // Only write what differs from what autosave already stored (usually nothing): upserting every row
+        // makes 1,000 simultaneous submits lock each other (deadlocks).
+        $existing = AttemptAnswer::where('test_attempt_id', $attempt->id)->get()->keyBy('question_id');
+        $insert = [];
+        foreach ($answers as $questionId => $data) {
+            $row = [
+                'selected_option_id' => $data['selectedOptionId'] ?? null,
+                'marked_for_review' => (bool) ($data['markedForReview'] ?? false),
+                'visited' => (bool) ($data['visited'] ?? true),
+            ];
+            $old = $existing->get((int) $questionId);
+            if (! $old) {
+                $insert[] = $row + ['test_attempt_id' => $attempt->id, 'question_id' => (int) $questionId, 'created_at' => now(), 'updated_at' => now()];
+            } elseif ($old->selected_option_id != $row['selected_option_id'] || $old->marked_for_review !== $row['marked_for_review'] || $old->visited !== $row['visited']) {
+                $old->update($row);
+            }
+        }
+        if ($insert) {
+            AttemptAnswer::insertOrIgnore($insert); // an autosave that landed a moment ago wins the race: it is the same answer
+        }
     }
 
     private function finish(TestAttempt $attempt, AttemptStatus $status): TestAttempt

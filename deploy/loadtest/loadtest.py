@@ -13,6 +13,7 @@ p.add_argument("host"); p.add_argument("tokens")
 p.add_argument("--users", type=int, default=500)
 p.add_argument("--ramp", type=float, default=60, help="seconds over which students start")
 p.add_argument("--every", type=float, default=10, help="seconds between saves per student")
+p.add_argument("--full", action="store_true", help="submit a full paper of answers, as after a long test")
 p.add_argument("--duration", type=float, default=300, help="seconds from first start to the submit moment")
 a = p.parse_args()
 
@@ -76,6 +77,9 @@ class Student(threading.Thread):
             ans = {"selectedOptionId": random.choice(q["options"])["id"], "markedForReview": False, "visited": True}
             answers[str(q["id"])] = ans
             self.call("save", "PUT", f"/api/v1/attempts/{attempt}/answers/{q['id']}", ans)
+        if a.full:
+            for q in questions:
+                answers.setdefault(str(q["id"]), {"selectedOptionId": random.choice(q["options"])["id"], "markedForReview": False, "visited": True})
         time.sleep(max(0, SUBMIT_AT - time.time()) + random.uniform(0, 1))
         if self.call("submit", "POST", f"/api/v1/attempts/{attempt}/submit", {"answers": answers}) is not None:
             with lock:

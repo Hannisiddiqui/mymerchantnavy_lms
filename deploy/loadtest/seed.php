@@ -1,5 +1,5 @@
 <?php
-// Load-test data, never for a real database: 600 students, one 150-question 3-hour mock test, one API token each.
+// Load-test data, never for a real database: STUDENTS (default 600), one 150-question 3-hour mock test, one API token each.
 // Run from backend/:  php /path/seed.php > tokens.json
 require getcwd().'/vendor/autoload.php';
 $app = require getcwd().'/bootstrap/app.php';
@@ -24,8 +24,9 @@ for ($i = $test->questions()->count(); $i < 150; $i++) {
     $test->questions()->attach($q->id, ['position' => $i]);
 }
 
+$count = (int) (getenv("STUDENTS") ?: 600);
 $tokens = [];
-for ($i = 1; $i <= 600; $i++) {
+for ($i = 1; $i <= $count; $i++) {
     $u = User::firstOrCreate(['email' => "load$i@example.com"],
         ['phone' => (string) (6000000000 + $i), 'name' => "Load $i", 'nickname' => "L$i", 'target_exam' => 'IMU-CET', 'attempt_year' => 2027, 'profile_completed_at' => now()]);
     app(EnrollmentService::class)->assign($u, $course, null, null, 'assigned', "load-$i", null, null, null, null, null, false);

@@ -37,6 +37,11 @@ class CourseResource extends Resource
 
     protected static ?int $navigationSort = 1;
 
+    public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return parent::getEloquentQuery()->where('is_free_catalog', false);
+    }
+
     public static function canViewAny(): bool
     {
         $admin = auth('admin')->user();

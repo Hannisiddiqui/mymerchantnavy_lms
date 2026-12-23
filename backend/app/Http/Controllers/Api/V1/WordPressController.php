@@ -37,7 +37,7 @@ class WordPressController extends Controller
                     'wp_otp_channel' => (string) Setting::get('wp_otp_channel', Setting::get('beta_otp_channel', 'whatsapp')),
                     'ttl_minutes' => (int) Setting::get('otp_ttl_minutes', config('otp.ttl_minutes', 10)),
                     'resend_seconds' => (int) Setting::get('otp_resend_cooldown_seconds', config('otp.resend_after_seconds', 30)),
-                    'whatsapp_otp_ready' => Setting::get('otp_sms_provider', 'log') === 'whatsapp'
+                    'whatsapp_otp_ready' => in_array(Setting::get('otp_sms_provider', 'log'), ['whatsapp', 'msg91_whatsapp'], true)
                         && filled(Setting::get('otp_sms_api_key', ''))
                         && filled(Setting::get('otp_sms_sender_id', '')),
                 ],

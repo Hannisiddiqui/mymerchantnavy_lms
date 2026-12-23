@@ -86,7 +86,7 @@ class WordPressFunnelService
     public function sendOtp(string $cleanPhone, bool $allowBetaCode = false): array
     {
         $provider = (string) Setting::get('otp_sms_provider', config('otp.driver', 'log'));
-        $isPaidGateway = in_array($provider, ['whatsapp', 'fast2sms', 'msg91', 'twofactor', 'twilio'], true);
+        $isPaidGateway = in_array($provider, ['whatsapp', 'msg91_whatsapp', 'fast2sms', 'msg91', 'twofactor', 'twilio'], true);
 
         if (! $isPaidGateway && $provider === 'log') {
             $wait = (int) Setting::get('otp_resend_cooldown_seconds', config('otp.resend_after_seconds', 30));

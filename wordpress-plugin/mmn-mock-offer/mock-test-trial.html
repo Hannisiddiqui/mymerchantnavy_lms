@@ -1,0 +1,328 @@
+<!-- ============================================================
+     MY MERCHANT NAVY: MOCK TEST TRIAL (NO HEADER / NO FOOTER)
+     Full-bleed Elementor HTML widget code (Desktop + Tablet + Mobile).
+     ============================================================ -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+.mmn-trial-wrap{
+  --mmn-navy:#0b1e3d;
+  --mmn-navy-2:#132f5c;
+  --mmn-blue:#2f5bff;
+  --mmn-cyan:#21c4f4;
+  --mmn-yellow:#ffd92f;
+  --mmn-ink:#12264c;
+  --mmn-muted:#5c6d87;
+  --mmn-paper:#f5fbff;
+  --mmn-tint:#eaf3ff;
+  --mmn-white:#ffffff;
+  --mmn-line:#e2e8f0;
+  --mmn-green:#16835d;
+  --mmn-radius:18px;
+  --mmn-btn-radius:10px;
+  --mmn-shadow:0 10px 30px rgba(11,30,61,.07);
+  --mmn-shadow-lg:0 24px 50px rgba(11,30,61,.14);
+  font-family:'Inter',sans-serif;
+  color:var(--mmn-ink);
+  background:var(--mmn-paper);
+  line-height:1.6;
+  width:100vw;
+  max-width:100vw;
+  position:relative;
+  left:50%;
+  right:50%;
+  margin-left:-50vw;
+  margin-right:-50vw;
+  overflow-x:clip;
+  box-sizing:border-box;
+  -webkit-font-smoothing:antialiased;
+}
+.mmn-trial-wrap *,.mmn-trial-wrap *::before,.mmn-trial-wrap *::after{box-sizing:border-box}
+.mmn-trial-wrap a{text-decoration:none}
+.mmn-trial-container{width:min(1320px,calc(100% - 56px));margin-inline:auto}
+
+/* Buttons */
+.mmn-trial-wrap a.mmn-trial-btn,
+.mmn-trial-wrap button.mmn-trial-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:50px;padding:12px 26px;border:2px solid transparent;border-radius:var(--mmn-btn-radius);
+  font-family:'Plus Jakarta Sans',sans-serif;font-weight:800;font-size:14.5px;line-height:1.2;
+  cursor:pointer;text-align:center;
+  transition:background .2s ease,border-color .2s ease,transform .2s ease,box-shadow .2s ease,color .2s ease;
+}
+.mmn-trial-wrap a.mmn-trial-btn:hover{transform:translateY(-2px)}
+.mmn-trial-wrap a.mmn-trial-btn-navy{background:var(--mmn-navy);color:#ffffff !important;border-color:var(--mmn-navy)}
+.mmn-trial-wrap a.mmn-trial-btn-navy:hover{background:var(--mmn-navy-2);border-color:var(--mmn-navy-2);color:#ffffff !important}
+.mmn-trial-wrap a.mmn-trial-btn-yellow{background:var(--mmn-yellow);color:#0b1e3d !important;border-color:var(--mmn-yellow);box-shadow:0 6px 18px rgba(255,217,47,.32)}
+.mmn-trial-wrap a.mmn-trial-btn-yellow:hover{background:#facc15;border-color:#facc15;color:#0b1e3d !important}
+.mmn-trial-wrap a.mmn-trial-btn-outline{background:var(--mmn-white);color:#0b1e3d !important;border-color:var(--mmn-navy)}
+.mmn-trial-wrap a.mmn-trial-btn-outline:hover{background:var(--mmn-navy);color:#ffffff !important}
+
+.mmn-trial-rupee{
+  display:inline-block;color:#0b1e3d;background:#fff7cc;border:1px solid #f5df7a;
+  border-radius:6px;padding:0 6px;font-weight:800;white-space:nowrap;line-height:1.35;
+}
+.mmn-trial-btn .mmn-trial-rupee-inline{font-weight:900;text-decoration:underline;text-underline-offset:2px}
+
+/* Hero */
+.mmn-trial-hero{
+  background:radial-gradient(900px 420px at 88% 8%,rgba(33,196,244,.16),transparent 62%),
+             radial-gradient(700px 380px at 0% 100%,rgba(47,91,255,.08),transparent 60%),
+             linear-gradient(135deg,#ffffff 0%,#f0f7ff 58%,#e2f2ff 100%);
+  padding:72px 0 58px;text-align:center;
+}
+.mmn-trial-pill{
+  display:inline-flex;align-items:center;gap:8px;padding:7px 15px;
+  background:#e0f2fe;border:1px solid #bae6fd;color:#0369a1;border-radius:999px;
+  font-family:'Plus Jakarta Sans',sans-serif;font-size:12.5px;font-weight:700;
+}
+.mmn-trial-pill i{width:7px;height:7px;border-radius:50%;background:#0284c7;box-shadow:0 0 0 3px rgba(2,132,199,.16)}
+.mmn-trial-wrap .mmn-trial-hero h1{
+  font-family:'Plus Jakarta Sans',sans-serif;font-weight:800;
+  font-size:clamp(34px,4.4vw,54px);line-height:1.08;letter-spacing:-.022em;
+  color:var(--mmn-navy);margin:18px auto 14px;max-width:840px;
+}
+.mmn-trial-hero h1 span{color:var(--mmn-blue)}
+.mmn-trial-hero p{font-size:16.5px;color:var(--mmn-muted);max-width:720px;margin:0 auto 28px}
+.mmn-trial-actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+.mmn-trial-offers{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin:18px auto 0}
+.mmn-trial-wrap .mmn-trial-offers a{
+  display:inline-flex;align-items:center;gap:8px;padding:11px 18px;
+  border:1px solid #c7d7f5;border-radius:10px;background:var(--mmn-white);
+  color:#0b1e3d !important;font-family:'Plus Jakarta Sans',sans-serif;font-size:12.5px;font-weight:800;
+  box-shadow:0 2px 6px rgba(11,30,61,.05);transition:border-color .2s,transform .2s;
+}
+.mmn-trial-wrap .mmn-trial-offers a:hover{border-color:var(--mmn-blue);transform:translateY(-1px)}
+.mmn-trial-offers strong{color:var(--mmn-blue);font-size:13.5px}
+.mmn-trial-trust{display:flex;justify-content:center;gap:28px;flex-wrap:wrap;margin-top:28px;font-size:13.5px;font-weight:600;color:var(--mmn-ink)}
+.mmn-trial-trust b{color:var(--mmn-blue);font-weight:800}
+
+/* Sections */
+.mmn-trial-sec{padding:80px 0}
+.mmn-trial-head{text-align:center;max-width:720px;margin:0 auto 44px}
+.mmn-trial-kicker{font-family:'Plus Jakarta Sans',sans-serif;font-size:13px;font-weight:700;color:var(--mmn-blue);letter-spacing:.02em}
+.mmn-trial-wrap .mmn-trial-head h2{font-family:'Plus Jakarta Sans',sans-serif;font-size:clamp(28px,3.4vw,40px);font-weight:800;color:var(--mmn-navy);margin:8px 0 10px;line-height:1.15;letter-spacing:-.018em}
+.mmn-trial-head p{color:var(--mmn-muted);font-size:15.5px;margin:0}
+
+/* Benefits Grid */
+.mmn-trial-benefits{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
+.mmn-trial-benefit{
+  background:var(--mmn-white);border:1px solid var(--mmn-line);border-radius:var(--mmn-radius);
+  padding:24px 22px;transition:border-color .2s,box-shadow .2s,transform .2s;
+}
+.mmn-trial-benefit:hover{border-color:#b9ccff;box-shadow:var(--mmn-shadow);transform:translateY(-3px)}
+.mmn-trial-ico{
+  width:44px;height:44px;border-radius:12px;background:#eaf0ff;color:var(--mmn-blue);
+  display:grid;place-items:center;font-size:18px;font-weight:700;margin-bottom:14px;
+}
+.mmn-trial-benefit:nth-child(4n+2) .mmn-trial-ico{background:#e3f8fe;color:#0891b2}
+.mmn-trial-benefit:nth-child(4n+3) .mmn-trial-ico{background:#fff7cc;color:#a16207}
+.mmn-trial-wrap .mmn-trial-benefit h3{font-family:'Plus Jakarta Sans',sans-serif;font-size:16.5px;font-weight:700;color:var(--mmn-navy);margin:0 0 6px}
+.mmn-trial-benefit p{font-size:13.5px;color:var(--mmn-muted);margin:0;line-height:1.55}
+
+/* Offer Banner */
+.mmn-trial-offer-sec{padding:0 0 72px}
+.mmn-trial-offer-box{
+  border-radius:22px;background:linear-gradient(135deg,var(--mmn-navy) 0%,var(--mmn-navy-2) 100%);
+  color:var(--mmn-white);padding:34px 40px;display:flex;align-items:center;justify-content:space-between;gap:28px;
+  box-shadow:var(--mmn-shadow-lg);
+}
+.mmn-trial-offer-label{font-family:'Plus Jakarta Sans',sans-serif;font-size:11.5px;font-weight:800;color:var(--mmn-cyan);letter-spacing:.08em;text-transform:uppercase}
+.mmn-trial-wrap .mmn-trial-offer-box h2{font-family:'Plus Jakarta Sans',sans-serif;font-size:26px;font-weight:800;margin:6px 0;color:var(--mmn-white)}
+.mmn-trial-offer-box p{font-size:14.5px;color:#cbd5e1;margin:0}
+
+/* Plans */
+.mmn-trial-plans-sec{background:var(--mmn-tint);padding:80px 0}
+.mmn-trial-plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:1040px;margin:28px auto 0;gap:24px;align-items:stretch}
+.mmn-trial-plan{
+  background:var(--mmn-white);border:1px solid var(--mmn-line);border-radius:var(--mmn-radius);
+  padding:30px 28px;display:flex;flex-direction:column;position:relative;box-shadow:var(--mmn-shadow);
+}
+.mmn-trial-plan.featured{border:2px solid var(--mmn-blue);box-shadow:var(--mmn-shadow-lg)}
+.mmn-trial-tag{
+  position:absolute;top:-13px;left:50%;transform:translateX(-50%);
+  background:var(--mmn-yellow);color:#0b1e3d;border-radius:999px;
+  padding:5px 14px;font-family:'Plus Jakarta Sans',sans-serif;font-size:10.5px;font-weight:800;letter-spacing:.05em;white-space:nowrap;
+}
+.mmn-trial-plan-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px}
+.mmn-trial-audience{font-family:'Plus Jakarta Sans',sans-serif;font-size:11px;font-weight:800;letter-spacing:.06em;color:var(--mmn-blue)}
+.mmn-trial-wrap .mmn-trial-plan h3{font-family:'Plus Jakarta Sans',sans-serif;font-size:22px;font-weight:800;color:var(--mmn-navy);margin:0 0 6px;line-height:1.25}
+.mmn-trial-desc{font-size:14px;color:var(--mmn-muted);margin:0 0 18px;min-height:40px}
+.mmn-trial-price{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+.mmn-trial-price strong{font-family:'Plus Jakarta Sans',sans-serif;font-size:36px;font-weight:800;color:#0b1e3d;background:#fff7cc;border-radius:10px;padding:2px 12px;line-height:1.2}
+.mmn-trial-price span{font-size:13px;color:var(--mmn-muted);font-weight:600}
+.mmn-trial-validity{font-size:12.5px;color:var(--mmn-green);font-weight:700;margin-bottom:14px}
+.mmn-trial-rule{height:1px;background:var(--mmn-line);margin:0 0 14px}
+.mmn-trial-includes{font-family:'Plus Jakarta Sans',sans-serif;font-size:13px;font-weight:800;color:var(--mmn-navy);margin:0 0 10px}
+.mmn-trial-features{list-style:none;padding:0;margin:0 0 22px;flex:1}
+.mmn-trial-features li{font-size:14px;color:var(--mmn-ink);margin:9px 0;display:flex;gap:8px;align-items:flex-start}
+.mmn-trial-features li::before{content:"✓";color:var(--mmn-blue);font-weight:800;flex:none}
+.mmn-trial-plan .mmn-trial-btn{width:100%}
+.mmn-trial-plan-note{text-align:center;font-size:12px;color:var(--mmn-muted);margin:10px 0 0}
+.mmn-trial-price-note{text-align:center;font-size:12.5px;color:var(--mmn-muted);max-width:740px;margin:24px auto 0}
+
+/* FAQ */
+.mmn-trial-faq-grid{display:grid;grid-template-columns:.85fr 1.15fr;gap:56px;align-items:start}
+.mmn-trial-faq-intro .mmn-trial-kicker{text-transform:uppercase;letter-spacing:.08em}
+.mmn-trial-wrap .mmn-trial-faq-intro h2{font-family:'Plus Jakarta Sans',sans-serif;font-size:clamp(28px,3.2vw,38px);font-weight:800;color:var(--mmn-navy);margin:8px 0 12px;line-height:1.15}
+.mmn-trial-faq-intro p{font-size:15px;color:var(--mmn-muted);margin:0 0 22px}
+.mmn-trial-faq-list details{background:var(--mmn-white);border:1px solid var(--mmn-line);border-radius:14px;margin-bottom:12px;padding:0 22px}
+.mmn-trial-faq-list details[open]{border-color:#b9ccff;box-shadow:var(--mmn-shadow)}
+.mmn-trial-faq-list summary{cursor:pointer;list-style:none;padding:18px 0;font-family:'Plus Jakarta Sans',sans-serif;font-size:15.5px;font-weight:700;color:var(--mmn-navy);display:flex;justify-content:space-between;gap:16px}
+.mmn-trial-faq-list summary::-webkit-details-marker{display:none}
+.mmn-trial-faq-list summary::after{content:"+";color:var(--mmn-blue);font-size:20px;line-height:1;flex:none}
+.mmn-trial-faq-list details[open] summary::after{content:"−";color:var(--mmn-navy)}
+.mmn-trial-faq-list details p{font-size:14px;color:var(--mmn-muted);margin:0 0 18px;line-height:1.65}
+
+/* Bottom CTA */
+.mmn-trial-bottom-cta{background:var(--mmn-white);border-top:1px solid var(--mmn-line);padding:56px 0;text-align:center}
+.mmn-trial-wrap .mmn-trial-bottom-cta h2{font-family:'Plus Jakarta Sans',sans-serif;font-size:28px;font-weight:800;color:var(--mmn-navy);margin:0 0 8px}
+.mmn-trial-bottom-cta p{font-size:15px;color:var(--mmn-muted);margin:0 0 22px}
+
+@media(max-width:1024px){.mmn-trial-benefits{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:820px){
+  .mmn-trial-plans,.mmn-trial-faq-grid{grid-template-columns:1fr;gap:24px}
+  .mmn-trial-offer-box{flex-direction:column;align-items:flex-start;padding:24px}
+}
+@media(max-width:600px){
+  .mmn-trial-container{width:min(100% - 32px,1200px)}
+  .mmn-trial-benefits{grid-template-columns:1fr}
+  .mmn-trial-offers a{width:100%;justify-content:center}
+  .mmn-trial-wrap a.mmn-trial-btn{width:100%}
+  .mmn-trial-plan{padding:24px 20px}
+}
+html{scroll-behavior:smooth}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+#mmn-trial-plans,.mmn-trial-plan{scroll-margin-top:24px}
+</style>
+
+<div class="mmn-trial-wrap">
+  <section class="mmn-trial-hero">
+    <div class="mmn-trial-container">
+      <span class="mmn-trial-pill"><i></i>BUILT FOR MERCHANT NAVY ASPIRANTS</span>
+      <h1>Prepare Smarter with <span>MyMerchantNavy Mock Tests</span></h1>
+      <p>Get exam-ready with dedicated online mock tests for DNS / IMU-CET and GP Rating. Practise anytime, anywhere, and experience a complete mock test for just <span class="mmn-trial-rupee">₹1</span>.</p>
+      <div class="mmn-trial-offers">
+        <a href="#dns-test">IMU-CET / DNS MOCK TEST <strong>₹1</strong></a>
+        <a href="#gp-test">GP RATING MOCK TEST <strong>₹1</strong></a>
+      </div>
+      <div class="mmn-trial-trust">
+        <span><b>✓</b> Learn online, anytime</span>
+        <span><b>✓</b> Exam-focused practice</span>
+        <span><b>✓</b> Built for Merchant Navy exams</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="mmn-trial-sec" id="mmn-trial-benefits">
+    <div class="mmn-trial-container">
+      <div class="mmn-trial-head">
+        <div class="mmn-trial-kicker">Trial benefits</div>
+        <h2>Everything You Need to Practise Better</h2>
+        <p>Focused mock-test features to help you practise with confidence.</p>
+      </div>
+      <div class="mmn-trial-benefits">
+        <article class="mmn-trial-benefit"><div class="mmn-trial-ico">▤</div><h3>Complete Mock Tests</h3><p>Attempt complete exam-focused mock tests designed for your target exam.</p></article>
+        <article class="mmn-trial-benefit"><div class="mmn-trial-ico">▣</div><h3>Exam-like Practice</h3><p>Get familiar with the online test format and practise under exam-like conditions.</p></article>
+        <article class="mmn-trial-benefit"><div class="mmn-trial-ico">✎</div><h3>Anytime Access</h3><p>Start your mock test online whenever it suits you.</p></article>
+        <article class="mmn-trial-benefit"><div class="mmn-trial-ico">◷</div><h3>24×7 Online Access</h3><p>Study at your own pace and access your preparation from anywhere.</p></article>
+        <article class="mmn-trial-benefit"><div class="mmn-trial-ico">▥</div><h3>Review Your Performance</h3><p>Check your performance after attempting the mock test.</p></article>
+        <article class="mmn-trial-benefit"><div class="mmn-trial-ico">✦</div><h3>Easy Online Experience</h3><p>Take your test through a simple online learning experience.</p></article>
+        <article class="mmn-trial-benefit"><div class="mmn-trial-ico">☏</div><h3>Practise Anywhere</h3><p>Access your mock test from anywhere with an internet connection.</p></article>
+        <article class="mmn-trial-benefit"><div class="mmn-trial-ico">⚓</div><h3>Exam-focused Content</h3><p>Mock tests focused on the requirements of your chosen exam.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="mmn-trial-offer-sec">
+    <div class="mmn-trial-container">
+      <div class="mmn-trial-offer-box">
+        <div>
+          <div class="mmn-trial-offer-label">A smarter way to prepare</div>
+          <h2>Two Mock Tests. One-Rupee Entry.</h2>
+          <p>Choose the mock test for your exam: DNS / IMU-CET or GP Rating. Each test is available for <span class="mmn-trial-rupee">₹1</span>.</p>
+        </div>
+        <a class="mmn-trial-btn mmn-trial-btn-yellow" href="#mmn-trial-plans">View Available Plans →</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="mmn-trial-plans-sec" id="mmn-trial-plans">
+    <div class="mmn-trial-container">
+      <div class="mmn-trial-head">
+        <div class="mmn-trial-kicker">Plans</div>
+        <h2>Choose Your Mock Test</h2>
+        <p>Select the exam you are preparing for. Both mock tests cost just <span class="mmn-trial-rupee">₹1</span>.</p>
+      </div>
+      <div class="mmn-trial-plans">
+        <article class="mmn-trial-plan" id="gp-test">
+          <div class="mmn-trial-plan-head"><span class="mmn-trial-audience">GP RATING ASPIRANTS</span><span>⚓</span></div>
+          <h3>GP Rating Mock Test</h3>
+          <p class="mmn-trial-desc">Take a complete GP Rating mock test online.</p>
+          <div class="mmn-trial-price"><strong>₹1</strong><span>one-time</span></div>
+          <div class="mmn-trial-validity">✓ One-time mock test access</div>
+          <div class="mmn-trial-rule"></div>
+          <p class="mmn-trial-includes">Mock test includes</p>
+          <ul class="mmn-trial-features">
+            <li>Complete GP Rating mock test</li>
+            <li>Online test experience</li>
+            <li>Attempt from anywhere</li>
+            <li>Review your submitted performance</li>
+          </ul>
+          <a class="mmn-trial-btn mmn-trial-btn-navy mmn-buy" data-product="gp-rating-mock-1" href="?mmn_buy=gp-rating-mock-1">Start Trial at <span class="mmn-trial-rupee-inline">₹1</span> →</a>
+          <p class="mmn-trial-plan-note">₹1 payment for the mock test</p>
+        </article>
+
+        <article class="mmn-trial-plan featured" id="dns-test">
+          <div class="mmn-trial-plan-head"><span class="mmn-trial-audience">DNS / IMU-CET ASPIRANTS</span><span>🧭</span></div>
+          <h3>DNS / IMU-CET Mock Test</h3>
+          <p class="mmn-trial-desc">Attempt a complete mock test for DNS / IMU-CET preparation.</p>
+          <div class="mmn-trial-price"><strong>₹1</strong><span>one-time</span></div>
+          <div class="mmn-trial-validity">✓ One-time mock test access</div>
+          <div class="mmn-trial-rule"></div>
+          <p class="mmn-trial-includes">Mock test includes</p>
+          <ul class="mmn-trial-features">
+            <li>Complete DNS / IMU-CET mock test</li>
+            <li>Online test experience</li>
+            <li>Attempt from anywhere</li>
+            <li>Review your submitted performance</li>
+          </ul>
+          <a class="mmn-trial-btn mmn-trial-btn-yellow mmn-buy" data-product="imucet-mock-1" href="?mmn_buy=imucet-mock-1">Start Trial at <span class="mmn-trial-rupee-inline">₹1</span> →</a>
+          <p class="mmn-trial-plan-note">₹1 payment for the mock test</p>
+        </article>
+      </div>
+      <p class="mmn-trial-price-note">Each mock test is priced at ₹1. Please review the test details and payment information before proceeding.</p>
+    </div>
+  </section>
+
+  <section class="mmn-trial-sec" id="mmn-trial-faq">
+    <div class="mmn-trial-container">
+      <div class="mmn-trial-faq-grid">
+        <div class="mmn-trial-faq-intro">
+          <div class="mmn-trial-kicker">Need help deciding?</div>
+          <h2>Frequently Asked Questions</h2>
+          <p>Find quick answers about MyMerchantNavy Mock Tests, access and course plans.</p>
+          <a class="mmn-trial-btn mmn-trial-btn-outline" href="https://mymerchantnavy.com/eligibility-checker/">Check Your Eligibility →</a>
+        </div>
+        <div class="mmn-trial-faq-list">
+          <details open><summary>What is MyMerchantNavy Mock Tests?</summary><p>MyMerchantNavy offers dedicated online mock tests for DNS / IMU-CET and GP Rating aspirants. Each mock test is available for ₹1.</p></details>
+          <details><summary>Which exams and courses can I prepare for?</summary><p>Currently, you can choose between the DNS / IMU-CET mock test and the GP Rating mock test. Both are priced at ₹1 each.</p></details>
+          <details><summary>Can I study from anywhere?</summary><p>Yes. MyMerchantNavy is an online learning platform. You can access your available learning resources through the website from wherever you have an internet connection.</p></details>
+          <details><summary>How long will my course access remain active?</summary><p>The ₹1 payment is for the selected mock test. Any access or attempt conditions will be shown during the purchase flow.</p></details>
+          <details><summary>Does the Pass guarantee admission, sponsorship or placement?</summary><p>No. The Pass provides preparation resources and support. Eligibility, exam results, sponsorship and selection are determined by the relevant institutions and employers.</p></details>
+          <details><summary>How do I know which plan is right for me?</summary><p>Choose DNS / IMU-CET if you are preparing for that exam, or GP Rating if you are preparing for GP Rating selection.</p></details>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="mmn-trial-bottom-cta">
+    <div class="mmn-trial-container">
+      <h2>Your next mock test is just <span class="mmn-trial-rupee">₹1</span> away.</h2>
+      <p>Select DNS / IMU-CET or GP Rating and start practising online.</p>
+      <a class="mmn-trial-btn mmn-trial-btn-navy" href="#mmn-trial-plans">Choose Your Mock Test →</a>
+    </div>
+  </section>
+</div>

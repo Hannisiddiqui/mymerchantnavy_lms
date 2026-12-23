@@ -52,14 +52,14 @@ class ProfileController extends Controller
         $fresh = $user->fresh();
 
         if (! $fresh->enrollments()->exists()) {
-            \App\Services\Odoo\OdooCrmService::syncLead([
+            \App\Models\Lead::capture([
                 'name' => $fresh->name,
                 'email' => $fresh->email ?? '',
                 'phone' => $fresh->phone ?? '',
                 'course' => $fresh->target_exam ?? '',
                 'source' => 'LMS Registration (' . ($fresh->target_exam ?: 'Course') . ')',
                 'notes' => 'Target Attempt Year: ' . ($fresh->attempt_year ?: 'N/A'),
-            ]);
+            ], $fresh->id);
         }
 
         return new StudentResource($fresh);
@@ -101,21 +101,19 @@ class ProfileController extends Controller
             'message' => $data['notes'] ?: ('Maintenance Mode Lead Capture (' . ($data['course'] ?: 'General') . ')'),
         ]);
 
-        $odooSent = false;
         if (! $request->user()?->enrollments()->exists()) {
-            $sync = \App\Services\Odoo\OdooCrmService::syncLead([
+            \App\Models\Lead::capture([
                 'name' => $data['name'],
                 'email' => mb_strtolower($data['email']),
                 'phone' => $data['phone'],
                 'course' => $data['course'] ?: 'General',
                 'source' => 'LMS Maintenance Capture (' . ($data['course'] ?: 'General') . ')',
                 'notes' => $data['notes'] ?? '',
-            ]);
-            $odooSent = (bool) ($sync['ok'] ?? false);
+            ], $request->user()?->id);
         }
 
         return response()->json([
-            'data' => ['captured' => true, 'odoo_synced' => $odooSent],
+            'data' => ['captured' => true, 'odoo_synced' => false],
             'message' => 'Thank you! Our team has received your details and will reach out shortly.',
         ]);
     }

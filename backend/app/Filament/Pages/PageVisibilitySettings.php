@@ -78,6 +78,7 @@ class PageVisibilitySettings extends Page
             'page_visibility_notes' => filter_var(Setting::get('page_visibility_notes', '1'), FILTER_VALIDATE_BOOLEAN),
             'page_visibility_profile' => filter_var(Setting::get('page_visibility_profile', '1'), FILTER_VALIDATE_BOOLEAN),
             'page_visibility_doubts' => filter_var(Setting::get('doubts_live', Setting::get('page_visibility_doubts', '0')), FILTER_VALIDATE_BOOLEAN),
+            'page_visibility_free_mock_tests' => filter_var(Setting::get('free_mock_tests_live', Setting::get('page_visibility_free_mock_tests', '0')), FILTER_VALIDATE_BOOLEAN),
         ]);
     }
 
@@ -128,6 +129,11 @@ class PageVisibilitySettings extends Page
                             ->label('Student Doubts (/doubts) [Beta Feature]')
                             ->helperText('Turn ON to make Doubts live for all enrolled students on the LMS. Turn OFF to keep in Beta/Super Admin testing only.')
                             ->default(false),
+
+                        Toggle::make('page_visibility_free_mock_tests')
+                            ->label('Free & ₹1 Mock Tests (/free-mock-tests) [Beta Feature]')
+                            ->helperText('Keep OFF while testing in Beta (?beta=1). Turn ON when ready to show Free & ₹1 Mock Tests and the promotional strip to all students.')
+                            ->default(false),
                     ])->columns(2),
             ]);
     }
@@ -145,14 +151,16 @@ class PageVisibilitySettings extends Page
             'page_visibility_notes',
             'page_visibility_profile',
             'page_visibility_doubts',
+            'page_visibility_free_mock_tests',
         ];
 
         foreach ($keys as $key) {
             Setting::set($key, ! empty($formData[$key]) ? '1' : '0', 'Student LMS page visibility toggle.');
         }
 
-        // Also sync doubts_live
+        // Also sync doubts_live & free_mock_tests_live
         Setting::set('doubts_live', ! empty($formData['page_visibility_doubts']) ? '1' : '0', 'Doubts live state');
+        Setting::set('free_mock_tests_live', ! empty($formData['page_visibility_free_mock_tests']) ? '1' : '0', 'Free & ₹1 Mock Tests live state');
 
         ActivityLog::record(
             event: 'page_visibility.updated',

@@ -58,6 +58,7 @@ class OtpService
                 'whatsapp'  => new WhatsAppOtpSender($apiKey, $senderId, $templateId),
                 'fast2sms'  => new Fast2SmsSender($apiKey, $senderId, $templateId),
                 'msg91'     => new Msg91Sender($apiKey, $templateId),
+                'msg91_whatsapp' => new Msg91WhatsAppSender($apiKey, $senderId, $templateId),
                 'twofactor' => new TwoFactorSender($apiKey, $templateId),
                 'twilio'    => new TwilioSender($twilioSid, $apiKey, $senderId),
                 default     => new LogSender(),

@@ -12,7 +12,23 @@ use Illuminate\Support\Facades\DB;
 /** A practice test (inside a chapter) or a mock test (in the course curriculum). */
 class Test extends Model
 {
-    protected $fillable = ['course_id', 'mock_test_folder_id', 'folder_position', 'title', 'kind', 'duration_minutes', 'marks_correct', 'marks_wrong', 'instructions', 'is_published'];
+    protected $fillable = [
+        'course_id',
+        'mock_test_folder_id',
+        'folder_position',
+        'title',
+        'kind',
+        'duration_minutes',
+        'marks_correct',
+        'marks_wrong',
+        'instructions',
+        'is_published',
+        'max_attempts',
+        'show_result_immediately',
+        'show_answer_explanations',
+        'starts_at',
+        'ends_at',
+    ];
 
     protected function casts(): array
     {
@@ -21,6 +37,11 @@ class Test extends Model
             'marks_correct' => 'float',
             'marks_wrong' => 'float',
             'is_published' => 'boolean',
+            'max_attempts' => 'integer',
+            'show_result_immediately' => 'boolean',
+            'show_answer_explanations' => 'boolean',
+            'starts_at' => 'datetime',
+            'ends_at' => 'datetime',
         ];
     }
 
